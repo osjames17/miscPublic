@@ -67,14 +67,15 @@ function refreshControls() {
     b.classList.toggle('active', b.dataset.mode === mode);
     b.disabled = !r;
   });
-  $('pulse').disabled = !r || mode !== 'trigger';
   $('pulseLen').disabled = !r;
   $('tiltAngle').disabled = !r;
   $('setLevel').disabled = !r;
+  syncTriggers();
 
+  const typeName = (triggerTypes.get(selectedType) || { name: selectedType }).name;
   const notes = {
-    idle: 'Idle: the light will not fire.',
-    trigger: 'Trigger: the light fires when you tap the button or use voice.',
+    idle: 'Idle: the light will not fire. Pick a trigger type below to start.',
+    trigger: `Trigger: the light fires from ${typeName.toLowerCase()}.`,
     tilt: deviceState && deviceState.armed
       ? 'Tilt: armed. The light fires once when tilt passes the angle.'
       : 'Tilt: not armed yet. Bring it back towards level to arm.',
@@ -124,15 +125,84 @@ function sendCommand(cmd, extra = {}) {
   });
 }
 
-// Used by the button and by voice. ms is optional (else the device's saved length).
-async function sendPulse(ms) {
+// Fires the light. ms is optional (else the device's saved length); via names the
+// trigger type that fired it, for the log. Trigger types call this through api.fire().
+async function sendPulse(ms, via) {
   if (deviceState && deviceState.mode !== 'trigger') {
     return { ok: false, reason: `the device is in ${deviceState.mode} mode` };
   }
-  $('pulseNote').textContent = 'Sent…';
-  const e = await sendCommand('pulse', ms ? { ms } : {});
-  $('pulseNote').textContent = e.ok ? 'Light pulsed.' : 'Refused: ' + e.reason;
-  return e;
+  const extra = {};
+  if (ms) extra.ms = ms;
+  if (via) extra.via = via;
+  return sendCommand('pulse', extra);
+}
+
+// ---------- trigger types (phone-side sub-modes of trigger mode) ----------
+//
+// The ESP32 only knows "trigger mode". Which thing fires the light (button,
+// voice, an API, ...) is decided here on the phone, so new trigger types never
+// need a firmware change. Each lives in its own file in triggers/ and calls
+// registerTrigger(). See triggers/_template.js.
+//
+// Only the selected type runs, and only while the device is in trigger mode:
+// start(api) is called when it should begin, stop() when it should end.
+
+const SOURCE_KEY = 'puffer.triggerSource';
+const triggerTypes = new Map();
+let selectedType = localStorage.getItem(SOURCE_KEY) || 'button';
+let runningType = null;
+
+function registerTrigger(type) {
+  triggerTypes.set(type.id, type);
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = type.name;
+  b.dataset.source = type.id;
+  b.addEventListener('click', () => selectTrigger(type.id));
+  $('sources').append(b);
+  syncTriggers();
+}
+
+function apiFor(id) {
+  return {
+    // Fire the light. opts.ms overrides the pulse length for this pulse (max 1000).
+    fire: async (opts = {}) => {
+      const e = await sendPulse(opts.ms, id);
+      log(e.ok ? `${id}: light pulsed` : `${id}: pulse refused, ${e.reason}`);
+      return e;
+    },
+    log: (msg) => log(`${id}: ${msg}`),
+    setMode,                          // e.g. api.setMode('idle')
+    get device() { return deviceState; },   // {mode, pulseMs, tiltDeg, armed}
+    get tilt() { return lastAccel && Date.now() - lastAccelAt < DATA_TIMEOUT_MS ? lastAccel : null; },
+  };
+}
+
+async function selectTrigger(id) {
+  selectedType = id;
+  localStorage.setItem(SOURCE_KEY, id);
+  syncTriggers();
+  if (deviceState && deviceState.mode !== 'trigger') await setMode('trigger');
+}
+
+function syncTriggers() {
+  const want = ready() && deviceState && deviceState.mode === 'trigger' ? selectedType : null;
+  if (runningType && runningType !== want) {
+    const t = triggerTypes.get(runningType);
+    try { t.stop && t.stop(); } catch (err) { log(`${runningType}: stop failed, ${err.message}`); }
+    runningType = null;
+  }
+  if (want && !runningType && triggerTypes.has(want)) {
+    const t = triggerTypes.get(want);
+    runningType = want;
+    try { t.start && t.start(apiFor(want)); } catch (err) { log(`${want}: start failed, ${err.message}`); }
+  }
+  document.querySelectorAll('#sources button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.source === selectedType);
+    b.disabled = !ready();
+  });
+  // Each trigger type can have a card with data-panel="<id>"; only the running one shows.
+  document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== runningType; });
 }
 
 async function setMode(mode) {
@@ -214,10 +284,11 @@ function connect() {
         pending.get(data.id)(data);
         pending.delete(data.id);
       }
-      if (data.event === 'pulse' && data.source !== 'phone') {
-        log(`light ${data.ok ? 'fired' : 'refused (' + data.reason + ')'} by ${data.source}`);
-      } else if (data.event === 'pulse') {
-        log(data.ok ? 'light pulsed' : 'pulse refused: ' + data.reason);
+      // Pulses this phone sent are logged by apiFor().fire; log the rest
+      // (tilt mode, serial, or another phone).
+      if (data.event === 'pulse' && !(data.id && data.via)) {
+        const by = data.via || data.source;
+        log(`light ${data.ok ? 'fired' : 'refused (' + data.reason + ')'} by ${by}`);
       }
     }
   });
@@ -228,8 +299,6 @@ function connect() {
 document.querySelectorAll('#modes button').forEach((b) => {
   b.addEventListener('click', () => setMode(b.dataset.mode));
 });
-
-$('pulse').addEventListener('click', () => sendPulse());
 
 $('pulseLen').min = PULSE_MIN_MS;
 $('pulseLen').max = PULSE_MAX_MS;

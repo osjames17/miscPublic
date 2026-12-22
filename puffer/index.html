@@ -78,6 +78,10 @@
     .seg button.active { background: var(--text); color: var(--bg); }
     .seg button:disabled { cursor: not-allowed; opacity: .6; }
     .seg button.active:disabled { opacity: 1; }
+    .seg-sub { grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); }
+    .seg-sub button { padding: 9px 6px; font-size: 14px; }
+    .sub-label { margin-top: 14px; }
+    [hidden] { display: none !important; }
     .slider-label { display: flex; justify-content: space-between; margin-top: 16px; }
     .slider-label b { color: var(--text); font-variant-numeric: tabular-nums; }
     input[type="range"] { padding: 0; border: 0; background: transparent; accent-color: var(--accent); height: 28px; }
@@ -107,18 +111,19 @@
       <button type="button" data-mode="trigger" disabled>Trigger</button>
       <button type="button" data-mode="tilt" disabled>Tilt</button>
     </div>
+    <label class="sub-label">Trigger from</label>
+    <div id="sources" class="seg seg-sub"></div>
     <p id="modeNote" class="hint">Waiting for the device…</p>
   </section>
 
-  <section class="card">
-    <h2>Special light</h2>
-    <button id="pulse" disabled>Trigger light</button>
+  <!-- Trigger type panels: shown only while that type is running (data-panel = its id). -->
+  <section class="card" data-panel="button" hidden>
+    <h2>Button</h2>
+    <button id="pulse">Trigger light</button>
     <p id="pulseNote"></p>
-    <label for="pulseLen" class="slider-label">Pulse length <b id="pulseLenVal">–</b></label>
-    <input id="pulseLen" type="range" step="10" value="250" disabled>
   </section>
 
-  <section class="card">
+  <section class="card" data-panel="voice" hidden>
     <h2>Voice</h2>
     <button id="mic" type="button">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -129,7 +134,13 @@
     <p id="heard"></p>
     <p id="reply"></p>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies out loud</label>
-    <p class="hint" id="voiceNote">Try “trigger mode”, “flash the light”, “tilt mode”, “idle”, “what’s the tilt?” or “status”.</p>
+    <p class="hint" id="voiceNote">Try “flash the light”, “what’s the tilt?”, “status”, “tilt mode” or “idle”.</p>
+  </section>
+
+  <section class="card">
+    <h2>Special light</h2>
+    <label for="pulseLen" class="slider-label">Pulse length <b id="pulseLenVal">–</b></label>
+    <input id="pulseLen" type="range" step="10" value="250" disabled>
   </section>
 
   <section class="card">
@@ -169,6 +180,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.18.1/dist/mqtt.min.js"></script>
 <script src="app.js"></script>
-<script src="voice.js"></script>
+<!-- Trigger types: one file each, loaded after app.js. Add new ones here. -->
+<script src="triggers/button.js"></script>
+<script src="triggers/voice.js"></script>
 </body>
 </html>
