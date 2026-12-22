@@ -14,8 +14,10 @@ const DATA_TIMEOUT_MS = 3000;
 const $ = (id) => document.getElementById(id);
 let client = null;
 let deviceOnline = false;
+let lastAccel = null;       // latest {x, y, z} in g
 let lastAccelAt = 0;
 let pulseTimer = null;
+const pulseResultListeners = [];  // fn({ok, reason}) per pulse result
 
 // ---------- settings (stored in this browser only) ----------
 
@@ -130,6 +132,7 @@ function connect() {
       try {
         const a = JSON.parse(text);
         showAxis('X', a.x); showAxis('Y', a.y); showAxis('Z', a.z);
+        lastAccel = a;
         lastAccelAt = Date.now();
         if (!deviceOnline) setDevice(true);
       } catch { /* ignore a malformed reading */ }
@@ -144,6 +147,7 @@ function connect() {
       pulseTimer = null;
       $('pulseNote').textContent = e.ok ? 'Light pulsed.' : 'Refused: ' + (e.reason || 'unknown');
       log(e.ok ? 'light pulsed' : 'pulse refused: ' + (e.reason || 'unknown'));
+      [...pulseResultListeners].forEach((fn) => fn(e));
       refreshPulseButton();
     }
   });
@@ -151,16 +155,27 @@ function connect() {
 
 // ---------- actions ----------
 
-$('pulse').addEventListener('click', () => {
-  if (!client || !client.connected) return;
+// Sends a pulse command. Returns null if sent, or why it couldn't be.
+// The result arrives later on puffer/event and goes to pulseResultListeners.
+function sendPulse() {
+  if (!client || !client.connected) return 'not connected to the broker';
+  if (!deviceOnline) return 'the device is offline';
+  if (pulseTimer !== null) return 'still waiting on the last pulse';
   client.publish(TOPIC.cmd, JSON.stringify({ cmd: 'pulse', t: Date.now() }), { qos: 0, retain: false });
   $('pulseNote').textContent = 'Sent…';
   pulseTimer = setTimeout(() => {
     pulseTimer = null;
     $('pulseNote').textContent = 'No answer from the device.';
+    [...pulseResultListeners].forEach((fn) => fn({ ok: false, reason: 'no answer from the device' }));
     refreshPulseButton();
   }, 4000);
   refreshPulseButton();
+  return null;
+}
+
+$('pulse').addEventListener('click', () => {
+  const problem = sendPulse();
+  if (problem) $('pulseNote').textContent = 'Not sent: ' + problem;
 });
 
 $('save').addEventListener('click', () => {

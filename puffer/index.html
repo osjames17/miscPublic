@@ -60,6 +60,17 @@
     }
     .row button.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
     .hint { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+    #mic {
+      width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;
+      padding: 18px; font-size: 18px; font-weight: 600; border-radius: 12px; cursor: pointer;
+      border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    }
+    #mic.listening { background: var(--off); border-color: var(--off); color: #fff; animation: pulse 1.2s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .75; } }
+    #heard { margin: 12px 0 0; font-size: 17px; min-height: 1.4em; }
+    #reply { margin: 6px 0 0; color: var(--muted); min-height: 1.4em; }
+    label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 14px; }
+    label.check input { width: auto; }
     #log { list-style: none; margin: 0; padding: 0; font: 13px/1.5 ui-monospace, Consolas, monospace;
            color: var(--muted); max-height: 180px; overflow-y: auto; }
     #log li span { color: var(--line); margin-right: 6px; }
@@ -79,6 +90,20 @@
     <h2>Special light</h2>
     <button id="pulse" disabled>Pulse light</button>
     <p id="pulseNote"></p>
+  </section>
+
+  <section class="card">
+    <h2>Voice</h2>
+    <button id="mic" type="button">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/>
+      </svg>
+      <span>Tap and speak</span>
+    </button>
+    <p id="heard"></p>
+    <p id="reply"></p>
+    <label class="check"><input type="checkbox" id="speakReplies"> Speak replies out loud</label>
+    <p class="hint" id="voiceNote">Try “flash the light”, “what’s the tilt?” or “status”.</p>
   </section>
 
   <section class="card">
@@ -114,5 +139,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.18.1/dist/mqtt.min.js"></script>
 <script src="app.js"></script>
+<script src="voice.js"></script>
 </body>
 </html>
