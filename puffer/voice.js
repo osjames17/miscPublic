@@ -1,19 +1,23 @@
 // Voice control: tap the mic and say a command.
 // Uses the browser's built-in speech recognition (Google's service in Chrome on
 // Android, Apple's in Safari on iPhone). Needs HTTPS and microphone permission.
-// Relies on app.js: sendPulse, pulseResultListeners, lastAccel, lastAccelAt,
-// client, deviceOnline, log, $.
+// Relies on app.js: sendPulse, setMode, client, deviceOnline, deviceState,
+// lastAccel, lastAccelAt, log, $.
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const SPEAK_KEY = 'puffer.speakReplies';
+const SWITCH = '\\b(switch|change|go|set|put)\\b.*';
 
-// First match wins, so questions come before the light command
+// First match wins. Mode changes come first, then questions, then the light
 // ("is the light online?" should report status, not flash).
 // To add a command (e.g. one that calls an external API), add an entry here.
 const COMMANDS = [
-  { name: 'status', match: /\b(status|online|offline|connected)/, run: cmdStatus },
+  { name: 'idle', match: /\b(idle|standby|disarm)\b|\bstop\b/, run: (r) => cmdMode(r, 'idle') },
+  { name: 'trigger mode', match: new RegExp(`\\b(trigger|manual) mode\\b|${SWITCH}\\b(trigger|manual)\\b`), run: (r) => cmdMode(r, 'trigger') },
+  { name: 'tilt mode', match: new RegExp(`\\btilt mode\\b|${SWITCH}\\btilt\\b`), run: (r) => cmdMode(r, 'tilt') },
+  { name: 'status', match: /\b(status|online|offline|connected|what mode)/, run: cmdStatus },
   { name: 'tilt', match: /\b(tilt|angle|level|sensor|reading)/, run: cmdTilt },
-  { name: 'light', match: /\b(light|flash|puls|blink|puff)/, run: cmdPulse },
+  { name: 'light', match: /\b(light|flash|puls|blink|puff|trigger)/, run: cmdPulse },
 ];
 
 // ---------- commands ----------
@@ -21,31 +25,28 @@ const COMMANDS = [
 function cmdStatus(reply) {
   const broker = client && client.connected;
   if (!broker) return reply('Not connected to the broker.');
-  reply(deviceOnline ? 'The device is online.' : 'Connected, but the device is offline.');
+  if (!deviceOnline) return reply('Connected, but the device is offline.');
+  reply(`The device is online, in ${deviceState ? deviceState.mode : 'an unknown'} mode.`);
 }
 
 function cmdTilt(reply) {
   if (!lastAccel || Date.now() - lastAccelAt > 3000) {
     return reply('No tilt readings right now.');
   }
-  const { x, y, z } = lastAccel;
-  const mag = Math.hypot(x, y, z) || 1;
-  const deg = (r) => Math.round(r * 180 / Math.PI);
-  const tilt = deg(Math.acos(Math.max(-1, Math.min(1, z / mag))));
-  const pitch = deg(Math.atan2(-x, Math.hypot(y, z)));
-  const roll = deg(Math.atan2(y, z));
-  reply(`Tilted ${tilt} degrees from flat. Pitch ${pitch}, roll ${roll}.`);
+  const now = Math.round(lastAccel.tilt);
+  const limit = deviceState ? ` It fires past ${Math.round(deviceState.tiltDeg)}.` : '';
+  reply(`${now} degrees from level.${limit}`);
 }
 
-function cmdPulse(reply) {
-  const problem = sendPulse();
-  if (problem) return reply("Can't, " + problem + '.');
+async function cmdMode(reply, mode) {
+  const e = await setMode(mode);
+  reply(e.ok ? `${mode[0].toUpperCase() + mode.slice(1)} mode.` : `Couldn't switch, ${e.reason}.`);
+}
+
+async function cmdPulse(reply) {
   reply('Flashing the light.', false);
-  const once = (e) => {
-    pulseResultListeners.splice(pulseResultListeners.indexOf(once), 1);
-    reply(e.ok ? 'Done.' : 'Refused, ' + (e.reason || 'unknown reason') + '.');
-  };
-  pulseResultListeners.push(once);
+  const e = await sendPulse();
+  reply(e.ok ? 'Done.' : `Can't, ${e.reason}.`);
 }
 
 // ---------- replies ----------

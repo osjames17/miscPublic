@@ -71,6 +71,20 @@
     #reply { margin: 6px 0 0; color: var(--muted); min-height: 1.4em; }
     label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 14px; }
     label.check input { width: auto; }
+    .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--bg);
+           padding: 4px; border-radius: 12px; border: 1px solid var(--line); }
+    .seg button { padding: 12px 6px; font-size: 16px; font-weight: 600; border: 0; border-radius: 9px;
+                  background: transparent; color: var(--muted); cursor: pointer; }
+    .seg button.active { background: var(--text); color: var(--bg); }
+    .seg button:disabled { cursor: not-allowed; opacity: .6; }
+    .seg button.active:disabled { opacity: 1; }
+    .slider-label { display: flex; justify-content: space-between; margin-top: 16px; }
+    .slider-label b { color: var(--text); font-variant-numeric: tabular-nums; }
+    input[type="range"] { padding: 0; border: 0; background: transparent; accent-color: var(--accent); height: 28px; }
+    .row button:disabled { opacity: .5; cursor: not-allowed; }
+    .tiltNow { display: flex; align-items: baseline; gap: 8px; }
+    .tiltNow span { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .tiltNow small { color: var(--muted); }
     #log { list-style: none; margin: 0; padding: 0; font: 13px/1.5 ui-monospace, Consolas, monospace;
            color: var(--muted); max-height: 180px; overflow-y: auto; }
     #log li span { color: var(--line); margin-right: 6px; }
@@ -87,9 +101,21 @@
   </header>
 
   <section class="card">
+    <h2>Mode</h2>
+    <div id="modes" class="seg">
+      <button type="button" data-mode="idle" disabled>Idle</button>
+      <button type="button" data-mode="trigger" disabled>Trigger</button>
+      <button type="button" data-mode="tilt" disabled>Tilt</button>
+    </div>
+    <p id="modeNote" class="hint">Waiting for the device…</p>
+  </section>
+
+  <section class="card">
     <h2>Special light</h2>
-    <button id="pulse" disabled>Pulse light</button>
+    <button id="pulse" disabled>Trigger light</button>
     <p id="pulseNote"></p>
+    <label for="pulseLen" class="slider-label">Pulse length <b id="pulseLenVal">–</b></label>
+    <input id="pulseLen" type="range" step="10" value="250" disabled>
   </section>
 
   <section class="card">
@@ -103,15 +129,19 @@
     <p id="heard"></p>
     <p id="reply"></p>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies out loud</label>
-    <p class="hint" id="voiceNote">Try “flash the light”, “what’s the tilt?” or “status”.</p>
+    <p class="hint" id="voiceNote">Try “trigger mode”, “flash the light”, “tilt mode”, “idle”, “what’s the tilt?” or “status”.</p>
   </section>
 
   <section class="card">
-    <h2>Tilt sensor</h2>
+    <h2>Tilt</h2>
+    <div class="tiltNow"><span id="tiltNow">–</span><small>from level</small></div>
+    <label for="tiltAngle" class="slider-label">Fires past <b id="tiltAngleVal">–</b></label>
+    <input id="tiltAngle" type="range" min="5" max="90" step="1" value="30" disabled>
+    <div class="row"><button id="setLevel" type="button" disabled>Set current position as level</button></div>
     <div class="axis"><b>X</b><div class="bar"><div class="fill" id="barX"></div></div><span class="val" id="valX">–</span></div>
     <div class="axis"><b>Y</b><div class="bar"><div class="fill" id="barY"></div></div><span class="val" id="valY">–</span></div>
     <div class="axis"><b>Z</b><div class="bar"><div class="fill" id="barZ"></div></div><span class="val" id="valZ">–</span></div>
-    <p id="accelNote">Flat on a table should read about Z = +1.00 g.</p>
+    <p id="accelNote">Tilt is measured from the position you set as level.</p>
   </section>
 
   <section class="card">

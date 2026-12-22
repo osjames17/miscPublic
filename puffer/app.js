@@ -1,23 +1,26 @@
 // puffer phone page: talks to the ESP32 through EMQX Serverless over a secure websocket.
-// Topics must match the puffer firmware (misc/puffer/firmware/src/main.cpp).
+// Topics and commands must match the puffer firmware (misc/puffer/firmware/src/main.cpp).
 
 const TOPIC = {
   status: 'puffer/status',  // "online" / "offline", retained
-  accel: 'puffer/accel',    // {"x":..,"y":..,"z":..} in g
-  cmd: 'puffer/cmd',        // {"cmd":"pulse","t":<epoch ms>}, never retained
-  event: 'puffer/event',    // {"event":"pulse","ok":true|false,"reason":".."}
+  state: 'puffer/state',    // {"mode","pulseMs","tiltDeg","armed","fw"}, retained
+  accel: 'puffer/accel',    // {"x","y","z" in g, "tilt" in degrees from level}
+  cmd: 'puffer/cmd',        // commands to the device, never retained
+  event: 'puffer/event',    // {"event","ok","reason","source","id"}
 };
 const DEFAULT_WSS_PORT = 8084;  // EMQX Serverless secure websocket port (path /mqtt)
 const STORE_KEY = 'puffer.settings';
 const DATA_TIMEOUT_MS = 3000;
+const REPLY_TIMEOUT_MS = 4000;
+const PULSE_MIN_MS = 20, PULSE_MAX_MS = 1000;   // the firmware enforces these too
 
 const $ = (id) => document.getElementById(id);
 let client = null;
 let deviceOnline = false;
-let lastAccel = null;       // latest {x, y, z} in g
+let deviceState = null;     // latest puffer/state from the device
+let lastAccel = null;       // latest {x, y, z, tilt}
 let lastAccelAt = 0;
-let pulseTimer = null;
-const pulseResultListeners = [];  // fn({ok, reason}) per pulse result
+const pending = new Map();  // command id -> resolve(event)
 
 // ---------- settings (stored in this browser only) ----------
 
@@ -53,15 +56,45 @@ function log(msg) {
   while (list.children.length > 40) list.lastChild.remove();
 }
 
-function refreshPulseButton() {
-  const ready = client && client.connected && deviceOnline;
-  $('pulse').disabled = !ready || pulseTimer !== null;
+function ready() {
+  return client && client.connected && deviceOnline;
+}
+
+function refreshControls() {
+  const r = ready();
+  const mode = deviceState && deviceState.mode;
+  document.querySelectorAll('#modes button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === mode);
+    b.disabled = !r;
+  });
+  $('pulse').disabled = !r || mode !== 'trigger';
+  $('pulseLen').disabled = !r;
+  $('tiltAngle').disabled = !r;
+  $('setLevel').disabled = !r;
+
+  const notes = {
+    idle: 'Idle: the light will not fire.',
+    trigger: 'Trigger: the light fires when you tap the button or use voice.',
+    tilt: deviceState && deviceState.armed
+      ? 'Tilt: armed. The light fires once when tilt passes the angle.'
+      : 'Tilt: not armed yet. Bring it back towards level to arm.',
+  };
+  $('modeNote').textContent = !r ? 'Waiting for the device…' : (notes[mode] || '');
 }
 
 function setDevice(online, label) {
   deviceOnline = online;
   setPill('devicePill', label || (online ? 'device online' : 'device offline'), online ? 'on' : 'off');
-  refreshPulseButton();
+  refreshControls();
+}
+
+function showState(s) {
+  deviceState = s;
+  if (document.activeElement !== $('pulseLen')) $('pulseLen').value = s.pulseMs;
+  if (document.activeElement !== $('tiltAngle')) $('tiltAngle').value = s.tiltDeg;
+  $('pulseLenVal').textContent = s.pulseMs + ' ms';
+  $('tiltAngleVal').textContent = Math.round(s.tiltDeg) + '°';
+  refreshControls();
 }
 
 function showAxis(axis, g) {
@@ -71,6 +104,47 @@ function showAxis(axis, g) {
   fill.style.width = pct + '%';
   fill.style.left = clamped >= 0 ? '50%' : (50 - pct) + '%';
   $('val' + axis).textContent = (g >= 0 ? '+' : '') + g.toFixed(2) + ' g';
+}
+
+// ---------- commands ----------
+
+// Sends a command to the device and resolves with its reply event:
+// {ok: true} or {ok: false, reason}. Never rejects.
+function sendCommand(cmd, extra = {}) {
+  if (!client || !client.connected) return Promise.resolve({ ok: false, reason: 'not connected to the broker' });
+  if (!deviceOnline) return Promise.resolve({ ok: false, reason: 'the device is offline' });
+  const id = Math.random().toString(36).slice(2, 10);
+  client.publish(TOPIC.cmd, JSON.stringify({ cmd, ...extra, t: Date.now(), id }), { qos: 0, retain: false });
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      resolve({ ok: false, reason: 'no answer from the device' });
+    }, REPLY_TIMEOUT_MS);
+    pending.set(id, (e) => { clearTimeout(timer); resolve(e); });
+  });
+}
+
+// Used by the button and by voice. ms is optional (else the device's saved length).
+async function sendPulse(ms) {
+  if (deviceState && deviceState.mode !== 'trigger') {
+    return { ok: false, reason: `the device is in ${deviceState.mode} mode` };
+  }
+  $('pulseNote').textContent = 'Sent…';
+  const e = await sendCommand('pulse', ms ? { ms } : {});
+  $('pulseNote').textContent = e.ok ? 'Light pulsed.' : 'Refused: ' + e.reason;
+  return e;
+}
+
+async function setMode(mode) {
+  const e = await sendCommand('mode', { mode });
+  log(e.ok ? 'mode → ' + mode : 'mode change refused: ' + e.reason);
+  return e;
+}
+
+async function setDeviceSettings(values) {
+  const e = await sendCommand('set', values);
+  if (!e.ok) log('settings refused: ' + e.reason);
+  return e;
 }
 
 // ---------- MQTT ----------
@@ -99,8 +173,8 @@ function connect() {
   client.on('connect', () => {
     setPill('brokerPill', 'broker ok', 'on');
     log('connected to broker');
-    client.subscribe([TOPIC.status, TOPIC.accel, TOPIC.event]);
-    refreshPulseButton();
+    client.subscribe([TOPIC.status, TOPIC.state, TOPIC.accel, TOPIC.event]);
+    refreshControls();
   });
 
   client.on('reconnect', () => setPill('brokerPill', 'reconnecting', 'wait'));
@@ -121,61 +195,53 @@ function connect() {
 
   client.on('message', (topic, payload) => {
     const text = payload.toString();
+    let data = null;
+    try { data = JSON.parse(text); } catch { /* status is plain text */ }
 
     if (topic === TOPIC.status) {
       setDevice(text === 'online');
       log('device ' + text);
-      return;
-    }
-
-    if (topic === TOPIC.accel) {
-      try {
-        const a = JSON.parse(text);
-        showAxis('X', a.x); showAxis('Y', a.y); showAxis('Z', a.z);
-        lastAccel = a;
-        lastAccelAt = Date.now();
-        if (!deviceOnline) setDevice(true);
-      } catch { /* ignore a malformed reading */ }
-      return;
-    }
-
-    if (topic === TOPIC.event) {
-      let e;
-      try { e = JSON.parse(text); } catch { return; }
-      if (e.event !== 'pulse') return;
-      clearTimeout(pulseTimer);
-      pulseTimer = null;
-      $('pulseNote').textContent = e.ok ? 'Light pulsed.' : 'Refused: ' + (e.reason || 'unknown');
-      log(e.ok ? 'light pulsed' : 'pulse refused: ' + (e.reason || 'unknown'));
-      [...pulseResultListeners].forEach((fn) => fn(e));
-      refreshPulseButton();
+    } else if (topic === TOPIC.state && data) {
+      showState(data);
+    } else if (topic === TOPIC.accel && data) {
+      showAxis('X', data.x); showAxis('Y', data.y); showAxis('Z', data.z);
+      $('tiltNow').textContent = Math.round(data.tilt) + '°';
+      lastAccel = data;
+      lastAccelAt = Date.now();
+      if (!deviceOnline) setDevice(true);
+    } else if (topic === TOPIC.event && data) {
+      if (data.id && pending.has(data.id)) {
+        pending.get(data.id)(data);
+        pending.delete(data.id);
+      }
+      if (data.event === 'pulse' && data.source !== 'phone') {
+        log(`light ${data.ok ? 'fired' : 'refused (' + data.reason + ')'} by ${data.source}`);
+      } else if (data.event === 'pulse') {
+        log(data.ok ? 'light pulsed' : 'pulse refused: ' + data.reason);
+      }
     }
   });
 }
 
-// ---------- actions ----------
+// ---------- controls ----------
 
-// Sends a pulse command. Returns null if sent, or why it couldn't be.
-// The result arrives later on puffer/event and goes to pulseResultListeners.
-function sendPulse() {
-  if (!client || !client.connected) return 'not connected to the broker';
-  if (!deviceOnline) return 'the device is offline';
-  if (pulseTimer !== null) return 'still waiting on the last pulse';
-  client.publish(TOPIC.cmd, JSON.stringify({ cmd: 'pulse', t: Date.now() }), { qos: 0, retain: false });
-  $('pulseNote').textContent = 'Sent…';
-  pulseTimer = setTimeout(() => {
-    pulseTimer = null;
-    $('pulseNote').textContent = 'No answer from the device.';
-    [...pulseResultListeners].forEach((fn) => fn({ ok: false, reason: 'no answer from the device' }));
-    refreshPulseButton();
-  }, 4000);
-  refreshPulseButton();
-  return null;
-}
+document.querySelectorAll('#modes button').forEach((b) => {
+  b.addEventListener('click', () => setMode(b.dataset.mode));
+});
 
-$('pulse').addEventListener('click', () => {
-  const problem = sendPulse();
-  if (problem) $('pulseNote').textContent = 'Not sent: ' + problem;
+$('pulse').addEventListener('click', () => sendPulse());
+
+$('pulseLen').min = PULSE_MIN_MS;
+$('pulseLen').max = PULSE_MAX_MS;
+$('pulseLen').addEventListener('input', (e) => { $('pulseLenVal').textContent = e.target.value + ' ms'; });
+$('pulseLen').addEventListener('change', (e) => setDeviceSettings({ pulseMs: Number(e.target.value) }));
+
+$('tiltAngle').addEventListener('input', (e) => { $('tiltAngleVal').textContent = e.target.value + '°'; });
+$('tiltAngle').addEventListener('change', (e) => setDeviceSettings({ tiltDeg: Number(e.target.value) }));
+
+$('setLevel').addEventListener('click', async () => {
+  const e = await sendCommand('level');
+  log(e.ok ? 'level set to the current position' : 'set level refused: ' + e.reason);
 });
 
 $('save').addEventListener('click', () => {
@@ -202,11 +268,10 @@ $('forget').addEventListener('click', () => {
 
 // Readings stop arriving but no "offline" yet (e.g. power cut): flag it.
 setInterval(() => {
-  if (deviceOnline && lastAccelAt && Date.now() - lastAccelAt > DATA_TIMEOUT_MS) {
-    $('accelNote').textContent = 'No readings for a few seconds. Device may be off, or the sensor is missing.';
-  } else if (lastAccelAt) {
-    $('accelNote').textContent = 'Flat on a table should read about Z = +1.00 g.';
-  }
+  const stale = deviceOnline && lastAccelAt && Date.now() - lastAccelAt > DATA_TIMEOUT_MS;
+  $('accelNote').textContent = stale
+    ? 'No readings for a few seconds. Device may be off, or the sensor is missing.'
+    : 'Tilt is measured from the position you set as level.';
 }, 1000);
 
 // ---------- start ----------
@@ -215,4 +280,5 @@ const saved = loadSettings();
 $('host').value = saved.host || '';
 $('user').value = saved.user || '';
 $('pass').value = saved.pass || '';
+refreshControls();
 connect();
