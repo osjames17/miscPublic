@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111418">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>puffer</title>
+  <style>
+    :root {
+      --bg: #111418; --card: #1b2027; --line: #2a313b; --text: #e8ecf1; --muted: #8a94a3;
+      --on: #3ecf8e; --wait: #f2b84b; --off: #ef5b5b; --accent: #ff8a3d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      padding: max(16px, env(safe-area-inset-top)) 16px 32px;
+    }
+    main { max-width: 480px; margin: 0 auto; display: grid; gap: 14px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    h1 { font-size: 22px; margin: 0; letter-spacing: .5px; }
+    .pills { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .pill {
+      font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--card);
+      border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
+    }
+    .pill::before { content: "●"; margin-right: 5px; }
+    .pill[data-state="on"]::before { color: var(--on); }
+    .pill[data-state="wait"]::before { color: var(--wait); }
+    .pill[data-state="off"]::before { color: var(--off); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+    .card h2 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase;
+               letter-spacing: .8px; margin: 0 0 12px; }
+    #pulse {
+      width: 100%; padding: 22px; font-size: 20px; font-weight: 700; border: 0; border-radius: 12px;
+      background: var(--accent); color: #1a0f05; cursor: pointer;
+    }
+    #pulse:disabled { background: var(--line); color: var(--muted); cursor: not-allowed; }
+    #pulse:not(:disabled):active { transform: scale(.98); }
+    #pulseNote { margin: 10px 0 0; color: var(--muted); font-size: 14px; min-height: 1.4em; }
+    .axis { display: grid; grid-template-columns: 20px 1fr 72px; align-items: center; gap: 10px; margin: 8px 0; }
+    .axis b { color: var(--muted); font-weight: 600; }
+    .bar { position: relative; height: 10px; background: var(--bg); border-radius: 5px; overflow: hidden; }
+    .bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--line); }
+    .fill { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 5px; }
+    .val { text-align: right; font-variant-numeric: tabular-nums; }
+    #accelNote { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+    details summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+    input {
+      width: 100%; padding: 10px 12px; font-size: 16px; border-radius: 8px;
+      border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    }
+    .row { display: flex; gap: 8px; margin-top: 14px; }
+    .row button {
+      flex: 1; padding: 10px; font-size: 15px; border-radius: 8px; border: 1px solid var(--line);
+      background: var(--bg); color: var(--text); cursor: pointer;
+    }
+    .row button.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .hint { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+    #log { list-style: none; margin: 0; padding: 0; font: 13px/1.5 ui-monospace, Consolas, monospace;
+           color: var(--muted); max-height: 180px; overflow-y: auto; }
+    #log li span { color: var(--line); margin-right: 6px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>puffer</h1>
+    <div class="pills">
+      <span class="pill" id="brokerPill" data-state="off">broker</span>
+      <span class="pill" id="devicePill" data-state="off">device</span>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2>Special light</h2>
+    <button id="pulse" disabled>Pulse light</button>
+    <p id="pulseNote"></p>
+  </section>
+
+  <section class="card">
+    <h2>Tilt sensor</h2>
+    <div class="axis"><b>X</b><div class="bar"><div class="fill" id="barX"></div></div><span class="val" id="valX">–</span></div>
+    <div class="axis"><b>Y</b><div class="bar"><div class="fill" id="barY"></div></div><span class="val" id="valY">–</span></div>
+    <div class="axis"><b>Z</b><div class="bar"><div class="fill" id="barZ"></div></div><span class="val" id="valZ">–</span></div>
+    <p id="accelNote">Flat on a table should read about Z = +1.00 g.</p>
+  </section>
+
+  <section class="card">
+    <details id="settings">
+      <summary>Broker settings</summary>
+      <label for="host">Broker address (EMQX deployment overview)</label>
+      <input id="host" placeholder="xxxxxxxx.ala.us-east-1.emqxsl.com" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <label for="user">Username (the phone login)</label>
+      <input id="user" autocomplete="username" autocapitalize="off" spellcheck="false">
+      <label for="pass">Password</label>
+      <input id="pass" type="password" autocomplete="current-password">
+      <div class="row">
+        <button class="primary" id="save">Save &amp; connect</button>
+        <button id="forget">Forget</button>
+      </div>
+      <p class="hint">Saved only in this browser on this phone. Nothing secret is in the page itself.</p>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Log</h2>
+    <ul id="log"></ul>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.18.1/dist/mqtt.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
