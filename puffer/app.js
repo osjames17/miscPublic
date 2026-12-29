@@ -65,6 +65,45 @@ function lightLive() {
   return ready() && deviceState && deviceState.mode === 'trigger';
 }
 
+// ---------- modes ----------
+//
+// The phone can switch modes even with the device off. A mode picked with no
+// device (or the one it was in when it dropped out) is sent to the device when
+// it connects. Games run only while the mode shown is Game ("trigger").
+let localMode = 'idle';     // the mode while there's no device
+let pendingMode = null;     // picked with no device: applied when it connects
+let pendingSent = false;
+
+function shownMode() {
+  if (pendingMode) return pendingMode;
+  return ready() && deviceState ? deviceState.mode : localMode;
+}
+
+async function chooseMode(mode) {
+  localMode = mode;
+  if (ready()) {
+    pendingMode = null;
+    return setMode(mode);
+  }
+  pendingMode = mode;
+  log(`mode → ${mode} (applies to the device when it connects)`);
+  refreshControls();
+  return { ok: true, pending: true };
+}
+
+// Called whenever the device reports: apply a mode picked while it was away.
+function applyPendingMode() {
+  if (!pendingMode || !ready() || !deviceState) return;
+  if (deviceState.mode === pendingMode) { pendingMode = null; return; }
+  if (pendingSent) return;
+  pendingSent = true;
+  const m = pendingMode;
+  setMode(m).then((e) => {
+    pendingSent = false;
+    if (!e.ok && pendingMode === m) { pendingMode = null; refreshControls(); }
+  });
+}
+
 // Stand-in for the light when there's no device: the whole screen flashes red.
 function flashScreen(ms) {
   const f = $('flash');
@@ -75,11 +114,13 @@ function flashScreen(ms) {
 
 function refreshControls() {
   const r = ready();
-  const mode = deviceState && deviceState.mode;
+  const mode = shownMode();
   document.querySelectorAll('#modes button').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === mode);
-    b.disabled = !r;
+    b.disabled = false;
   });
+  // The list of games only matters in Game mode.
+  $('sources').hidden = $('sourcesLabel').hidden = mode !== 'trigger';
   $('pulseLen').disabled = !r;
   $('tiltAngle').disabled = !r;
   $('setLevel').disabled = !r;
@@ -93,20 +134,27 @@ function refreshControls() {
       ? 'Tilt: armed. The light fires once when tilt passes the angle.'
       : 'Tilt: not armed yet. Bring it back towards level to arm.',
   };
-  if (runningType && !lightLive()) {
-    $('modeNote').textContent = r
-      ? `Playing ${typeName} without the light (the screen flashes instead). Tap Game to use the light.`
-      : `No device: playing ${typeName} without the light. The screen flashes instead.`;
+  const offline = {
+    idle: 'No device. Pick Game to play without the light.',
+    trigger: `No device: playing ${typeName} without the light. The screen flashes instead.`,
+    tilt: 'No device. It goes into tilt mode when it connects.',
+  };
+  if (pendingMode && r) {
+    $('modeNote').textContent = `Switching the device to ${pendingMode === 'trigger' ? 'game' : pendingMode} mode…`;
   } else {
-    $('modeNote').textContent = !r
-      ? 'Waiting for the device… You can still pick a game and play without the light.'
-      : (notes[mode] || '');
+    $('modeNote').textContent = (r ? notes : offline)[mode] || '';
   }
 }
 
 function setDevice(online, label) {
+  if (!online && deviceOnline) {
+    // Keep showing the mode it was in, and put it back in that mode when it
+    // returns (it may have rebooted into tilt). A game in progress carries on.
+    if (deviceState) localMode = deviceState.mode;
+    if (!pendingMode) pendingMode = localMode;
+  }
   deviceOnline = online;
-  // Its mode is unknown until it reports again (it may have rebooted into tilt).
+  // Its mode is unknown until it reports again.
   if (!online) deviceState = null;
   setPill('devicePill', label || (online ? 'device online' : 'device offline'), online ? 'on' : 'off');
   refreshControls();
@@ -114,6 +162,7 @@ function setDevice(online, label) {
 
 function showState(s) {
   deviceState = s;
+  applyPendingMode();
   if (document.activeElement !== $('pulseLen')) $('pulseLen').value = s.pulseMs;
   if (document.activeElement !== $('tiltAngle')) $('tiltAngle').value = s.tiltDeg;
   $('pulseLenVal').textContent = s.pulseMs + ' ms';
@@ -167,17 +216,14 @@ async function sendPulse(ms, via) {
 // the phone, so new games never need a firmware change. Each lives in its own
 // file in games/ and calls registerGame(). See games/_template.js.
 //
-// Only the selected game runs, and only while the device is in trigger mode:
-// start(api) is called when it should begin, stop() when it should end.
+// Only the selected game runs, and only while the mode shown is Game (with or
+// without the device): start(api) is called when it should begin, stop() when
+// it should end. With no device, api.fire() flashes the screen instead.
 
 const SOURCE_KEY = 'puffer.triggerSource';
 const triggerTypes = new Map();
 let selectedType = localStorage.getItem(SOURCE_KEY) || 'manual';
 let runningType = null;
-// A game playing without the light: picked with no device, or the device
-// dropped out mid-game. Ends when the user picks a mode, or the device is back
-// in trigger mode (then the real light takes over).
-let noLight = false;
 
 function registerGame(type) {
   triggerTypes.set(type.id, type);
@@ -194,7 +240,7 @@ function apiFor(id) {
   return {
     // Fire the light. opts.ms overrides the pulse length for this pulse (max 1000).
     fire: async (opts = {}) => {
-      if (noLight && !lightLive()) {
+      if (!lightLive()) {
         flashScreen(opts.ms || (deviceState && deviceState.pulseMs) || 250);
         log(`${id}: no device, the light would have fired`);
         return { ok: true, simulated: true };
@@ -204,7 +250,7 @@ function apiFor(id) {
       return e;
     },
     log: (msg) => log(`${id}: ${msg}`),
-    setMode,                          // e.g. api.setMode('idle')
+    setMode: chooseMode,              // e.g. api.setMode('idle'); works with no device too
     get device() { return deviceState; },   // {mode, pulseMs, tiltDeg, armed}
     get tilt() { return lastAccel && Date.now() - lastAccelAt < DATA_TIMEOUT_MS ? lastAccel : null; },
   };
@@ -213,22 +259,14 @@ function apiFor(id) {
 async function selectTrigger(id) {
   selectedType = id;
   localStorage.setItem(SOURCE_KEY, id);
-  if (!ready()) {
-    noLight = true;          // no device: play without the light
-    syncTriggers();
-    refreshControls();
-    return;
-  }
-  syncTriggers();
-  if (deviceState && deviceState.mode !== 'trigger') await setMode('trigger');
+  refreshControls();
+  if (shownMode() !== 'trigger') await chooseMode('trigger');
 }
 
 function syncTriggers() {
   // A game saved from an older version of the page may no longer exist.
   if (!triggerTypes.has(selectedType) && triggerTypes.size) selectedType = triggerTypes.keys().next().value;
-  if (lightLive()) noLight = false;                   // the real light is back
-  else if (runningType && !ready()) noLight = true;   // device dropped mid-game: carry on
-  const want = lightLive() || noLight ? selectedType : null;
+  const want = shownMode() === 'trigger' ? selectedType : null;
   if (runningType && runningType !== want) {
     const t = triggerTypes.get(runningType);
     try { t.stop && t.stop(); } catch (err) { log(`${runningType}: stop failed, ${err.message}`); }
@@ -338,10 +376,7 @@ function connect() {
 // ---------- controls ----------
 
 document.querySelectorAll('#modes button').forEach((b) => {
-  b.addEventListener('click', () => {
-    noLight = false;          // an explicit mode choice ends a game without the light
-    setMode(b.dataset.mode);
-  });
+  b.addEventListener('click', () => chooseMode(b.dataset.mode));
 });
 
 $('pulseLen').min = PULSE_MIN_MS;
