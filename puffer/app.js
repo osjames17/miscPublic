@@ -348,8 +348,15 @@ function connect() {
     try { data = JSON.parse(text); } catch { /* status is plain text */ }
 
     if (topic === TOPIC.status) {
+      if (text === 'online' && deviceOnline && deviceState) {
+        // "online" again with no "offline" in between: it restarted, so it's
+        // in tilt mode now. Put it back in the mode the phone shows.
+        if (!pendingMode) pendingMode = shownMode();
+        log('device restarted');
+      } else {
+        log('device ' + text);
+      }
       setDevice(text === 'online');
-      log('device ' + text);
     } else if (topic === TOPIC.state && data) {
       showState(data);
     } else if (topic === TOPIC.accel && data) {
