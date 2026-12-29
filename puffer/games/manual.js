@@ -1,7 +1,7 @@
-// Trigger type: voice. Tap the mic and say a command.
-// Uses the browser's built-in speech recognition (Google's service in Chrome on
-// Android, Apple's in Safari on iPhone). Needs HTTPS and microphone permission.
-// Only active while the device is in trigger mode with "Voice" picked.
+// Game: Manual. Fire the light yourself, with the big button or by voice.
+// Voice uses the browser's built-in speech recognition (Google's service in Chrome
+// on Android, Apple's in Safari on iPhone). Needs HTTPS and microphone permission.
+// Only active while the device is in game mode with "Manual" picked.
 
 (() => {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -26,7 +26,8 @@
 
   function cmdStatus() {
     const d = api.device;
-    reply(`The device is online, in ${d ? d.mode : 'an unknown'} mode, firing from voice.`);
+    const mode = d ? (d.mode === 'trigger' ? 'game' : d.mode) : 'an unknown';
+    reply(`The device is online, in ${mode} mode, playing manual.`);
   }
 
   function cmdTilt() {
@@ -55,7 +56,7 @@
 
   function reply(text, speak = true) {
     $('reply').textContent = text;
-    log('voice: ' + text);
+    log('manual: ' + text);
     if (speak && speakEnabled() && 'speechSynthesis' in window) {
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
@@ -149,13 +150,25 @@
     localStorage.setItem(SPEAK_KEY, e.target.checked ? 'on' : 'off');
   });
 
-  registerTrigger({
-    id: 'voice',
-    name: 'Voice',
+  // ---------- the button ----------
+
+  $('pulse').addEventListener('click', async () => {
+    if (!api) return;
+    $('pulse').disabled = true;
+    $('pulseNote').textContent = 'Sent…';
+    const e = await api.fire();
+    $('pulseNote').textContent = e.ok ? 'Light pulsed.' : 'Refused: ' + e.reason;
+    $('pulse').disabled = false;
+  });
+
+  registerGame({
+    id: 'manual',
+    name: 'Manual',
     start(a) {
       api = a;
       $('heard').textContent = '';
       $('reply').textContent = '';
+      $('pulseNote').textContent = '';
     },
     stop() {
       api = null;

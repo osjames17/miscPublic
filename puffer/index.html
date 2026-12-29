@@ -89,6 +89,31 @@
     .tiltNow { display: flex; align-items: baseline; gap: 8px; }
     .tiltNow span { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; }
     .tiltNow small { color: var(--muted); }
+    select {
+      width: 100%; padding: 10px 12px; font-size: 16px; border-radius: 8px;
+      border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    }
+    #pfCustom { margin-top: 8px; }
+    .big {
+      width: 100%; margin-top: 16px; padding: 18px; font-size: 19px; font-weight: 700; border: 0;
+      border-radius: 12px; background: var(--accent); color: #1a0f05; cursor: pointer;
+    }
+    .big:disabled { background: var(--line); color: var(--muted); cursor: not-allowed; }
+    .pf-cat { font-size: 26px; font-weight: 800; text-align: center; margin: 4px 0 2px; }
+    #pfRule { text-align: center; margin: 0 0 12px; }
+    .pf-timer { display: grid; grid-template-columns: 1fr 64px; align-items: center; gap: 12px; }
+    .pf-bar { height: 16px; background: var(--bg); border-radius: 8px; overflow: hidden; }
+    #pfBar { height: 100%; width: 100%; background: var(--on); border-radius: 8px; }
+    #pfBar.low { background: var(--off); }
+    #pfSecs { font-size: 44px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+    .pf-heard { font-size: 20px; min-height: 1.5em; margin: 12px 0 0; text-align: center; }
+    .pf-out { margin-top: 14px; padding: 16px; border-radius: 12px; background: #3a1618; border: 1px solid var(--off); text-align: center; }
+    .pf-out-title { font-size: 40px; font-weight: 900; color: var(--off); letter-spacing: 2px; }
+    .pf-out p { margin: 6px 0; }
+    .pf-answers { margin-top: 14px; }
+    .pf-answers b { font-size: 13px; color: var(--muted); }
+    #pfAnswers { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 8px 0 0; max-height: 150px; overflow-y: auto; }
+    #pfAnswers li { background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 14px; }
     #log { list-style: none; margin: 0; padding: 0; font: 13px/1.5 ui-monospace, Consolas, monospace;
            color: var(--muted); max-height: 180px; overflow-y: auto; }
     #log li span { color: var(--line); margin-right: 6px; }
@@ -108,23 +133,23 @@
     <h2>Mode</h2>
     <div id="modes" class="seg">
       <button type="button" data-mode="idle" disabled>Idle</button>
-      <button type="button" data-mode="trigger" disabled>Trigger</button>
+      <button type="button" data-mode="trigger" disabled>Game</button>
       <button type="button" data-mode="tilt" disabled>Tilt</button>
     </div>
-    <label class="sub-label">Trigger from</label>
+    <label class="sub-label">Game</label>
     <div id="sources" class="seg seg-sub"></div>
     <p id="modeNote" class="hint">Waiting for the device…</p>
   </section>
 
-  <!-- Trigger type panels: shown only while that type is running (data-panel = its id). -->
-  <section class="card" data-panel="button" hidden>
-    <h2>Button</h2>
+  <!-- Game panels: shown only while that game is running (data-panel = its id). -->
+  <section class="card" data-panel="manual" hidden>
+    <h2>Manual</h2>
     <button id="pulse">Trigger light</button>
     <p id="pulseNote"></p>
   </section>
 
-  <section class="card" data-panel="voice" hidden>
-    <h2>Voice</h2>
+  <section class="card" data-panel="manual" hidden>
+    <h2>Voice commands</h2>
     <button id="mic" type="button">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
         <path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/>
@@ -135,6 +160,44 @@
     <p id="reply"></p>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies out loud</label>
     <p class="hint" id="voiceNote">Try “flash the light”, “what’s the tilt?”, “status”, “tilt mode” or “idle”.</p>
+  </section>
+
+  <section class="card" data-panel="puffer" hidden>
+    <h2>Puffer</h2>
+    <div id="pfSetup">
+      <label for="pfCategory">Category</label>
+      <select id="pfCategory"></select>
+      <input id="pfCustom" placeholder="e.g. things you shouldn't do at a funeral" autocomplete="off" hidden>
+      <p class="hint" id="pfCatNote"></p>
+      <label class="check" id="pfStrictRow"><input type="checkbox" id="pfStrict" checked> Only count answers on the list</label>
+      <label for="pfTime" class="slider-label">Time per answer (including passing) <b id="pfTimeVal">–</b></label>
+      <input id="pfTime" type="range" min="3" max="20" step="1" value="7">
+      <label for="pfFlash" class="slider-label">Light when someone's out <b id="pfFlashVal">–</b></label>
+      <input id="pfFlash" type="range" min="50" max="1000" step="10" value="500">
+      <button id="pfStart" class="big" type="button">Start</button>
+      <p class="hint">Pass the phone round. Say an answer, then pass it on. Say something already said, or run out of time, and you're out.</p>
+    </div>
+    <div id="pfPlay" hidden>
+      <div class="pf-cat" id="pfCatTitle"></div>
+      <p class="hint" id="pfRule"></p>
+      <div class="pf-timer"><div class="pf-bar"><div id="pfBar"></div></div><span id="pfSecs">–</span></div>
+      <p class="pf-heard" id="pfHeard"></p>
+      <p class="hint" id="pfStatus"></p>
+      <div class="pf-out" id="pfOut" hidden>
+        <div class="pf-out-title">OUT!</div>
+        <p id="pfOutWhy"></p>
+        <p class="hint" id="pfOutLight"></p>
+        <div class="row">
+          <button class="primary" id="pfContinue" type="button">Next player</button>
+          <button id="pfRestart" type="button">New round</button>
+        </div>
+      </div>
+      <div class="pf-answers"><b id="pfCount">0 answers</b><ul id="pfAnswers"></ul></div>
+      <div class="row">
+        <button id="pfPause" type="button">Pause</button>
+        <button id="pfEnd" type="button">Change category</button>
+      </div>
+    </div>
   </section>
 
   <section class="card">
@@ -180,8 +243,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.18.1/dist/mqtt.min.js"></script>
 <script src="app.js"></script>
-<!-- Trigger types: one file each, loaded after app.js. Add new ones here. -->
-<script src="triggers/button.js"></script>
-<script src="triggers/voice.js"></script>
+<!-- Games: one file each, loaded after app.js. Add new ones here. -->
+<script src="games/manual.js"></script>
+<script src="games/categories.js"></script>
+<script src="games/puffer-match.js"></script>
+<script src="games/puffer.js"></script>
 </body>
 </html>

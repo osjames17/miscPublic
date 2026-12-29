@@ -74,8 +74,8 @@ function refreshControls() {
 
   const typeName = (triggerTypes.get(selectedType) || { name: selectedType }).name;
   const notes = {
-    idle: 'Idle: the light will not fire. Pick a trigger type below to start.',
-    trigger: `Trigger: the light fires from ${typeName.toLowerCase()}.`,
+    idle: 'Idle: the light will not fire. Pick a game below to start.',
+    trigger: `Game mode: playing ${typeName}.`,
     tilt: deviceState && deviceState.armed
       ? 'Tilt: armed. The light fires once when tilt passes the angle.'
       : 'Tilt: not armed yet. Bring it back towards level to arm.',
@@ -137,22 +137,22 @@ async function sendPulse(ms, via) {
   return sendCommand('pulse', extra);
 }
 
-// ---------- trigger types (phone-side sub-modes of trigger mode) ----------
+// ---------- games (phone-side sub-modes of the device's trigger mode) ----------
 //
-// The ESP32 only knows "trigger mode". Which thing fires the light (button,
-// voice, an API, ...) is decided here on the phone, so new trigger types never
-// need a firmware change. Each lives in its own file in triggers/ and calls
-// registerTrigger(). See triggers/_template.js.
+// The phone calls the device's "trigger" mode "Game mode". The ESP32 only knows
+// "trigger": which game fires the light (manual, puffer, ...) is decided here on
+// the phone, so new games never need a firmware change. Each lives in its own
+// file in games/ and calls registerGame(). See games/_template.js.
 //
-// Only the selected type runs, and only while the device is in trigger mode:
+// Only the selected game runs, and only while the device is in trigger mode:
 // start(api) is called when it should begin, stop() when it should end.
 
 const SOURCE_KEY = 'puffer.triggerSource';
 const triggerTypes = new Map();
-let selectedType = localStorage.getItem(SOURCE_KEY) || 'button';
+let selectedType = localStorage.getItem(SOURCE_KEY) || 'manual';
 let runningType = null;
 
-function registerTrigger(type) {
+function registerGame(type) {
   triggerTypes.set(type.id, type);
   const b = document.createElement('button');
   b.type = 'button';
@@ -186,6 +186,8 @@ async function selectTrigger(id) {
 }
 
 function syncTriggers() {
+  // A game saved from an older version of the page may no longer exist.
+  if (!triggerTypes.has(selectedType) && triggerTypes.size) selectedType = triggerTypes.keys().next().value;
   const want = ready() && deviceState && deviceState.mode === 'trigger' ? selectedType : null;
   if (runningType && runningType !== want) {
     const t = triggerTypes.get(runningType);
@@ -201,7 +203,7 @@ function syncTriggers() {
     b.classList.toggle('active', b.dataset.source === selectedType);
     b.disabled = !ready();
   });
-  // Each trigger type can have a card with data-panel="<id>"; only the running one shows.
+  // Each game can have cards with data-panel="<id>"; only the running game's show.
   document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== runningType; });
 }
 

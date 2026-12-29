@@ -1,16 +1,17 @@
-// Template for a new trigger type (a sub-mode of trigger mode).
+// Template for a new game (a sub-mode of the device's trigger mode, which the
+// phone calls "Game mode").
 //
-// The ESP32 never knows which trigger type is in use: in trigger mode it fires
-// on any pulse from the phone, so a new type needs no firmware change.
+// The ESP32 never knows which game is in use: in trigger mode it fires on any
+// pulse from the phone, so a new game needs no firmware change.
 //
 // To add one:
-//   1. Copy this file to triggers/<your-id>.js and fill it in.
-//   2. Add <script src="triggers/<your-id>.js"></script> at the end of index.html.
+//   1. Copy this file to games/<your-id>.js and fill it in.
+//   2. Add <script src="games/<your-id>.js"></script> at the end of index.html.
 //   3. Optional: add a card for it in index.html with data-panel="<your-id>" hidden.
-//      It is shown only while your type is running.
+//      It is shown only while your game is running.
 //
-// It appears as a button under "Trigger from". Picking it puts the device in
-// trigger mode and calls start(api). stop() is called when another type is
+// It appears as a button under "Game". Picking it puts the device in game
+// (trigger) mode and calls start(api). stop() is called when another game is
 // picked, the device leaves trigger mode, or the connection drops; undo
 // everything start() set up (timers, listeners, open connections).
 //
@@ -29,7 +30,7 @@
   let api = null;
   let timer = null;
 
-  registerTrigger({
+  registerGame({
     id: 'example',
     name: 'Example',
 
