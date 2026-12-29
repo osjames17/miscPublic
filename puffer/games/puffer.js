@@ -8,6 +8,11 @@
 // Listening runs the whole time a round is on. List categories ignore anything
 // not on the list (so chatter and mishearing only cost time); free categories
 // take any answer except common chatter ("your turn", "um").
+//
+// Optional AI judge (misc/puffer/judge, a Cloudflare Worker): for answers with no
+// list, it says 1 (counts) or 0 (off category, or a repeat in other words).
+// The clock is frozen while it decides; if it's slow or unreachable the answer
+// is accepted, so a network problem never knocks anyone out.
 
 (() => {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -16,9 +21,11 @@
   const GRACE_MS = 2500;        // at 0 s, a player still mid-word gets up to this long
   const SPEAKING_MS = 1200;     // "mid-word" = recogniser heard speech this recently
   const REPEAT_MS = 1500;       // the same final result again this soon is the recogniser repeating itself
+  const JUDGE_KEY = 'puffer.judge';   // {url, key, on} in this browser only
+  const JUDGE_TIMEOUT_MS = 3000;
 
   let api = null;               // set while the game is selected and the device is in game mode
-  let phase = 'setup';          // setup | playing | paused | out
+  let phase = 'setup';          // setup | playing | checking | paused | out
   let cat = null;               // {id, name, kind, ...} or a custom {name, kind: 'free'}
   let index = null;             // list index for list/api categories
   let strict = true;
@@ -161,9 +168,49 @@
     try { r.start(); } catch (err) { rec = null; status('Could not start listening: ' + err.message); }
   }
 
+  // ---------- AI judge ----------
+
+  function judgeSettings() {
+    try { return JSON.parse(localStorage.getItem(JUDGE_KEY)) || {}; } catch { return {}; }
+  }
+  const judgeOn = () => { const j = judgeSettings(); return Boolean(j.on && j.url && j.key); };
+
+  // Resolves {ok: true, verdict: 1|0, ms} or {ok: false, error}. Never throws.
+  async function askJudge(category, earlier, answer) {
+    const j = judgeSettings();
+    const started = Date.now();
+    try {
+      const r = await fetch(j.url.replace(/\/+$/, '') + '/judge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Puffer-Key': j.key },
+        body: JSON.stringify({ category, earlier, answer }),
+        signal: AbortSignal.timeout(JUDGE_TIMEOUT_MS),
+      });
+      const d = await r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status }));
+      return { ...d, total: Date.now() - started };
+    } catch (err) {
+      const timedOut = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
+      return { ok: false, error: timedOut ? 'too slow' : "couldn't reach it", total: Date.now() - started };
+    }
+  }
+
+  // Freezes the clock while the judge decides. Resolves 1 (counts), 0 (out),
+  // or null if the game moved on meanwhile (paused, ended).
+  async function judge(ans) {
+    pausedLeft = Math.max(0, deadline - Date.now());
+    phase = 'checking';
+    status(`Checking “${ans.text}”…`);
+    const res = await askJudge(cat.name, answers.map((a) => a.text), ans.text);
+    if (phase !== 'checking') return null;
+    phase = 'playing';
+    if (res.ok) return res.verdict;
+    api.log(`judge: ${res.error}, accepted “${ans.text}”`);
+    return 1;
+  }
+
   // ---------- answers ----------
 
-  function handleSpeech(alts) {
+  async function handleSpeech(alts) {
     if (phase !== 'playing') return;
     $('pfHeard').textContent = '“' + alts[0] + '”';
 
@@ -193,6 +240,11 @@
         const was = answers[earlier].text;
         return out(`“${ans.text}” was already said (answer ${earlier + 1}${was !== ans.text ? ': ' + was : ''}).`);
       }
+      if (ans.free && judgeOn()) {
+        const verdict = await judge(ans);
+        if (verdict === null) return;
+        if (verdict === 0) return out(`The judge says “${ans.text}” doesn't count (off topic, or already said).`);
+      }
       answers.push(ans);
       addChip(ans.text);
     }
@@ -217,7 +269,7 @@
   }
 
   function render() {
-    const left = phase === 'paused' ? pausedLeft : Math.max(0, deadline - Date.now());
+    const left = phase === 'paused' || phase === 'checking' ? pausedLeft : Math.max(0, deadline - Date.now());
     const secs = Math.ceil(left / 1000);
     $('pfSecs').textContent = secs;
     $('pfBar').style.width = (100 * left / timeMs()) + '%';
@@ -390,7 +442,8 @@
     cat = c;
     strict = $('pfStrict').checked;
     $('pfCatTitle').textContent = cat.name;
-    $('pfRule').textContent = index && strict ? 'Only answers on the list count.' : 'Any answer counts.';
+    $('pfRule').textContent = index && strict ? 'Only answers on the list count.'
+      : judgeOn() ? 'The AI judge checks every answer.' : 'Any answer counts.';
     $('pfSetup').hidden = true;
     $('pfPlay').hidden = false;
     startRound(false);
@@ -399,6 +452,29 @@
   $('pfRestart').addEventListener('click', () => startRound(false));
   $('pfPause').addEventListener('click', () => (phase === 'paused' ? resume() : pause()));
   $('pfEnd').addEventListener('click', endGame);
+
+  // AI judge settings (saved in this browser only, like the broker login).
+  const js = judgeSettings();
+  $('pfJudgeUrl').value = js.url || '';
+  $('pfJudgeKey').value = js.key || '';
+  $('pfJudgeOn').checked = Boolean(js.on);
+  const saveJudge = () => localStorage.setItem(JUDGE_KEY, JSON.stringify({
+    url: $('pfJudgeUrl').value.trim(), key: $('pfJudgeKey').value, on: $('pfJudgeOn').checked,
+  }));
+  ['pfJudgeUrl', 'pfJudgeKey'].forEach((id) => $(id).addEventListener('change', saveJudge));
+  $('pfJudgeOn').addEventListener('change', saveJudge);
+  $('pfJudgeTest').addEventListener('click', async () => {
+    saveJudge();
+    const j = judgeSettings();
+    if (!j.url || !j.key) { $('pfJudgeNote').textContent = 'Fill in the address and password first.'; return; }
+    $('pfJudgeNote').textContent = 'Testing…';
+    const a = await askJudge('fruits', ['apple'], 'banana');   // should be 1
+    const b = await askJudge('fruits', ['apple'], 'apples');   // should be 0
+    if (!a.ok || !b.ok) { $('pfJudgeNote').textContent = `Not working: ${(a.ok ? b : a).error}.`; return; }
+    const right = a.verdict === 1 && b.verdict === 0;
+    $('pfJudgeNote').textContent = `${right ? 'Working' : 'Answering, but it got the test wrong'}: `
+      + `${a.total} ms and ${b.total} ms per check.`;
+  });
 
   // Locking the phone or switching apps stops the microphone: pause.
   document.addEventListener('visibilitychange', () => {

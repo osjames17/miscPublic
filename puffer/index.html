@@ -94,6 +94,7 @@
       border: 1px solid var(--line); background: var(--bg); color: var(--text);
     }
     #pfCustom { margin-top: 8px; }
+    .pf-judge { margin-top: 14px; }
     .big {
       width: 100%; margin-top: 16px; padding: 18px; font-size: 19px; font-weight: 700; border: 0;
       border-radius: 12px; background: var(--accent); color: #1a0f05; cursor: pointer;
@@ -174,6 +175,17 @@
       <input id="pfTime" type="range" min="3" max="20" step="1" value="7">
       <label for="pfFlash" class="slider-label">Light when someone's out <b id="pfFlashVal">–</b></label>
       <input id="pfFlash" type="range" min="50" max="1000" step="10" value="500">
+      <details class="pf-judge">
+        <summary>AI judge (optional)</summary>
+        <p class="hint">Checks answers that have no list: off topic, or the same as an earlier one in other words. Set up with misc/puffer/judge.</p>
+        <label for="pfJudgeUrl">Judge address</label>
+        <input id="pfJudgeUrl" placeholder="https://puffer-judge.yourname.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <label for="pfJudgeKey">Judge password</label>
+        <input id="pfJudgeKey" type="password" autocomplete="off">
+        <label class="check"><input type="checkbox" id="pfJudgeOn"> Use the judge</label>
+        <div class="row"><button id="pfJudgeTest" type="button">Test it</button></div>
+        <p class="hint" id="pfJudgeNote">Saved only in this browser on this phone.</p>
+      </details>
       <button id="pfStart" class="big" type="button">Start</button>
       <p class="hint">Pass the phone round. Say an answer, then pass it on. Say something already said, or run out of time, and you're out.</p>
     </div>
