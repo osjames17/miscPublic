@@ -60,6 +60,19 @@ function ready() {
   return client && client.connected && deviceOnline;
 }
 
+// True when a game's pulses reach the real light.
+function lightLive() {
+  return ready() && deviceState && deviceState.mode === 'trigger';
+}
+
+// Stand-in for the light when there's no device: the whole screen flashes red.
+function flashScreen(ms) {
+  const f = $('flash');
+  f.hidden = false;
+  clearTimeout(flashScreen.timer);
+  flashScreen.timer = setTimeout(() => { f.hidden = true; }, Math.max(ms, 150));
+}
+
 function refreshControls() {
   const r = ready();
   const mode = deviceState && deviceState.mode;
@@ -80,11 +93,21 @@ function refreshControls() {
       ? 'Tilt: armed. The light fires once when tilt passes the angle.'
       : 'Tilt: not armed yet. Bring it back towards level to arm.',
   };
-  $('modeNote').textContent = !r ? 'Waiting for the device…' : (notes[mode] || '');
+  if (runningType && !lightLive()) {
+    $('modeNote').textContent = r
+      ? `Playing ${typeName} without the light (the screen flashes instead). Tap Game to use the light.`
+      : `No device: playing ${typeName} without the light. The screen flashes instead.`;
+  } else {
+    $('modeNote').textContent = !r
+      ? 'Waiting for the device… You can still pick a game and play without the light.'
+      : (notes[mode] || '');
+  }
 }
 
 function setDevice(online, label) {
   deviceOnline = online;
+  // Its mode is unknown until it reports again (it may have rebooted into tilt).
+  if (!online) deviceState = null;
   setPill('devicePill', label || (online ? 'device online' : 'device offline'), online ? 'on' : 'off');
   refreshControls();
 }
@@ -151,6 +174,10 @@ const SOURCE_KEY = 'puffer.triggerSource';
 const triggerTypes = new Map();
 let selectedType = localStorage.getItem(SOURCE_KEY) || 'manual';
 let runningType = null;
+// A game playing without the light: picked with no device, or the device
+// dropped out mid-game. Ends when the user picks a mode, or the device is back
+// in trigger mode (then the real light takes over).
+let noLight = false;
 
 function registerGame(type) {
   triggerTypes.set(type.id, type);
@@ -167,6 +194,11 @@ function apiFor(id) {
   return {
     // Fire the light. opts.ms overrides the pulse length for this pulse (max 1000).
     fire: async (opts = {}) => {
+      if (noLight && !lightLive()) {
+        flashScreen(opts.ms || (deviceState && deviceState.pulseMs) || 250);
+        log(`${id}: no device, the light would have fired`);
+        return { ok: true, simulated: true };
+      }
       const e = await sendPulse(opts.ms, id);
       log(e.ok ? `${id}: light pulsed` : `${id}: pulse refused, ${e.reason}`);
       return e;
@@ -181,6 +213,12 @@ function apiFor(id) {
 async function selectTrigger(id) {
   selectedType = id;
   localStorage.setItem(SOURCE_KEY, id);
+  if (!ready()) {
+    noLight = true;          // no device: play without the light
+    syncTriggers();
+    refreshControls();
+    return;
+  }
   syncTriggers();
   if (deviceState && deviceState.mode !== 'trigger') await setMode('trigger');
 }
@@ -188,7 +226,9 @@ async function selectTrigger(id) {
 function syncTriggers() {
   // A game saved from an older version of the page may no longer exist.
   if (!triggerTypes.has(selectedType) && triggerTypes.size) selectedType = triggerTypes.keys().next().value;
-  const want = ready() && deviceState && deviceState.mode === 'trigger' ? selectedType : null;
+  if (lightLive()) noLight = false;                   // the real light is back
+  else if (runningType && !ready()) noLight = true;   // device dropped mid-game: carry on
+  const want = lightLive() || noLight ? selectedType : null;
   if (runningType && runningType !== want) {
     const t = triggerTypes.get(runningType);
     try { t.stop && t.stop(); } catch (err) { log(`${runningType}: stop failed, ${err.message}`); }
@@ -201,7 +241,6 @@ function syncTriggers() {
   }
   document.querySelectorAll('#sources button').forEach((b) => {
     b.classList.toggle('active', b.dataset.source === selectedType);
-    b.disabled = !ready();
   });
   // Each game can have cards with data-panel="<id>"; only the running game's show.
   document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== runningType; });
@@ -299,7 +338,10 @@ function connect() {
 // ---------- controls ----------
 
 document.querySelectorAll('#modes button').forEach((b) => {
-  b.addEventListener('click', () => setMode(b.dataset.mode));
+  b.addEventListener('click', () => {
+    noLight = false;          // an explicit mode choice ends a game without the light
+    setMode(b.dataset.mode);
+  });
 });
 
 $('pulseLen').min = PULSE_MIN_MS;

@@ -304,7 +304,8 @@
     status('');
     render();
     const e = await api.fire({ ms: Number($('pfFlash').value) });
-    if (!e.ok) $('pfOutLight').textContent = `(Light didn't fire: ${e.reason}.)`;
+    if (e.simulated) $('pfOutLight').textContent = '(No device: the light would have fired.)';
+    else if (!e.ok) $('pfOutLight').textContent = `(Light didn't fire: ${e.reason}.)`;
   }
 
   // ---------- rounds ----------

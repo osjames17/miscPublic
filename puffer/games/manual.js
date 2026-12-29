@@ -45,7 +45,7 @@
   async function cmdPulse() {
     reply('Flashing the light.', false);
     const e = await api.fire();
-    reply(e.ok ? 'Done.' : `Can't, ${e.reason}.`);
+    reply(e.simulated ? 'No device, so the screen flashed instead.' : e.ok ? 'Done.' : `Can't, ${e.reason}.`);
   }
 
   // ---------- replies ----------
@@ -157,7 +157,8 @@
     $('pulse').disabled = true;
     $('pulseNote').textContent = 'Sent…';
     const e = await api.fire();
-    $('pulseNote').textContent = e.ok ? 'Light pulsed.' : 'Refused: ' + e.reason;
+    $('pulseNote').textContent = e.simulated ? 'No device: the screen flashed instead.'
+      : e.ok ? 'Light pulsed.' : 'Refused: ' + e.reason;
     $('pulse').disabled = false;
   });
 
