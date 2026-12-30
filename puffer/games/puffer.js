@@ -423,7 +423,7 @@
   if (!$('pfCategory').value) $('pfCategory').value = 'car-brands';
   $('pfCustom').value = saved.custom || '';
   $('pfTime').value = saved.timeS || 7;
-  $('pfFlash').value = saved.flashMs || 500;
+  $('pfFlash').value = Math.min(250, saved.flashMs || 250);
   $('pfStrict').checked = saved.strict !== false;
   showSlider('pfTime', ' s');
   showSlider('pfFlash', ' ms');

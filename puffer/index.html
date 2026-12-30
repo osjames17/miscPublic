@@ -213,7 +213,7 @@
       <label for="pfTime" class="slider-label">Time per answer (including passing) <b id="pfTimeVal">–</b></label>
       <input id="pfTime" type="range" min="3" max="20" step="1" value="7">
       <label for="pfFlash" class="slider-label">Light when someone's out <b id="pfFlashVal">–</b></label>
-      <input id="pfFlash" type="range" min="50" max="1000" step="10" value="500">
+      <input id="pfFlash" type="range" min="50" max="250" step="10" value="250">
       <details class="pf-judge">
         <summary>AI judge (optional)</summary>
         <p class="hint">Checks answers that have no list: off topic, or the same as an earlier one in other words. Set up with misc/puffer/judge.</p>
@@ -471,7 +471,7 @@
     <div class="axis"><b>X</b><div class="bar"><div class="fill" id="barX"></div></div><span class="val" id="valX">–</span></div>
     <div class="axis"><b>Y</b><div class="bar"><div class="fill" id="barY"></div></div><span class="val" id="valY">–</span></div>
     <div class="axis"><b>Z</b><div class="bar"><div class="fill" id="barZ"></div></div><span class="val" id="valZ">–</span></div>
-    <p id="accelNote">Tilt is measured from the position you set as level.</p>
+    <p id="accelNote">Tilt is measured from the position you set as level. After it fires, it has to sit level (under 5°) for 5 seconds before it can fire again.</p>
   </section>
 
   <section class="card">

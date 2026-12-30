@@ -16,7 +16,7 @@
 // everything start() set up (timers, listeners, open connections).
 //
 // api:
-//   api.fire({ ms })   fire the light; ms optional (max 1000, else the saved length).
+//   api.fire({ ms })   fire the light; ms optional (max 250, else the saved length).
 //                      Resolves {ok: true} or {ok: false, reason}. Never throws.
 //   api.log(text)      write to the page log
 //   api.device         {mode, pulseMs, tiltDeg, armed} from the device
