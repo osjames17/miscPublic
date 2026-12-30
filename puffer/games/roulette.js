@@ -7,8 +7,8 @@
 // (or taps Fire when there's no device). Each empty click earns 1 point for
 // this turn. They must fire at least once, then can stop and keep the turn's
 // points; at most 6 pulls a turn (once round the chamber). A bullet fires the
-// light and they lose this turn's points. Either way, the firer then loads for
-// the other player. Points are hidden; "Show points" shows them for a moment.
+// light and they lose this turn's points. Either way the chamber is emptied
+// and the firer then loads for the other player. Points are hidden; "Show points" shows them for a moment.
 
 (() => {
   const FX = window.PufferFX;
@@ -168,6 +168,7 @@
       return;
     }
     phase = 'bang';
+    emptyChamber();
     const p = players[firer()];
     FX.bang();
     $('rlBangWhy').textContent = turnPoints
@@ -182,8 +183,12 @@
     else if (!e.ok) $('rlLight').textContent = `(The light didn't fire: ${e.reason}.)`;
   }
 
+  // A turn ends when the firer is shot or stops: the chamber is emptied.
+  function emptyChamber() { chamber = Array(SLOTS).fill(false); }
+
   function stopTurn() {
     if (phase !== 'fire' || shots === 0) return;
+    emptyChamber();
     players[firer()].points += turnPoints;
     api.log(`${players[firer()].name} kept +${turnPoints}`);
     loader = firer();
