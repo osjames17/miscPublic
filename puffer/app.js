@@ -253,6 +253,7 @@ function apiFor(id) {
     setMode: chooseMode,              // e.g. api.setMode('idle'); works with no device too
     get device() { return deviceState; },   // {mode, pulseMs, tiltDeg, armed}
     get tilt() { return lastAccel && Date.now() - lastAccelAt < DATA_TIMEOUT_MS ? lastAccel : null; },
+    level: () => sendCommand('level'),   // the device's current position becomes level (0 deg)
   };
 }
 

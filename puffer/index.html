@@ -116,6 +116,26 @@
     .pf-answers b { font-size: 13px; color: var(--muted); }
     #pfAnswers { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 8px 0 0; max-height: 150px; overflow-y: auto; }
     #pfAnswers li { background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 14px; }
+    .clock { font-size: 64px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; margin: 6px 0; }
+    .clock.done { color: var(--off); }
+    .center { text-align: center; }
+    .big-msg { font-size: 34px; font-weight: 900; text-align: center; margin: 6px 0; }
+    .big-msg.good { color: var(--on); }
+    .big-msg.bad, .fv-verdict.bad { color: var(--off); }
+    .fv-verdict { font-size: 34px; font-weight: 900; text-align: center; margin: 6px 0; }
+    .fv-verdict.good { color: var(--on); }
+    .prompt { font-size: 24px; font-weight: 800; text-align: center; margin: 4px 0 8px; }
+    .secret-input { font-size: 32px; text-align: center; letter-spacing: 6px; }
+    #nmList, #rlScores { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 10px 0 0; justify-content: center; }
+    #nmList li, #rlScores li { background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-variant-numeric: tabular-nums; }
+    #nmList li.bad { border-color: var(--off); color: var(--off); font-weight: 700; }
+    #nmSecret { font-size: 48px; font-weight: 900; color: var(--accent); }
+    .stepper { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 12px 0; }
+    .stepper button { width: 56px; height: 56px; font-size: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+    .stepper button:disabled { opacity: .4; }
+    .stepper span { font-size: 44px; font-weight: 800; min-width: 50px; text-align: center; }
+    .rl-shot { font-size: 30px; font-weight: 800; text-align: center; min-height: 1.3em; margin: 8px 0; }
+    .rl-shot.safe { color: var(--on); }
     #log { list-style: none; margin: 0; padding: 0; font: 13px/1.5 ui-monospace, Consolas, monospace;
            color: var(--muted); max-height: 180px; overflow-y: auto; }
     #log li span { color: var(--line); margin-right: 6px; }
@@ -214,6 +234,125 @@
     </div>
   </section>
 
+  <section class="card" data-panel="five" hidden>
+    <h2>5 second rule</h2>
+    <div id="fvReady">
+      <label for="fvSecs" class="slider-label">Time <b id="fvSecsVal">–</b></label>
+      <input id="fvSecs" type="range" min="3" max="10" step="1" value="5">
+      <label for="fvItems" class="slider-label">Things to name <b id="fvItemsVal">–</b></label>
+      <input id="fvItems" type="range" min="1" max="5" step="1" value="3">
+      <button id="fvGo" class="big" type="button">Go</button>
+      <p class="hint" id="fvNote">One player at a time. Tap Go, a category shows, say the things out loud before the time runs out.</p>
+    </div>
+    <div id="fvPlay" hidden>
+      <div class="prompt" id="fvPrompt"></div>
+      <div class="clock" id="fvClock"></div>
+      <p class="pf-heard" id="fvHeard"></p>
+      <p class="center"><b id="fvCount"></b></p>
+      <p class="hint center" id="fvStatus"></p>
+    </div>
+    <div id="fvResult" hidden>
+      <div class="fv-verdict" id="fvVerdict"></div>
+      <p class="center" id="fvSaid"></p>
+      <p class="hint center" id="fvLight"></p>
+      <div class="row">
+        <button class="primary" id="fvNext" type="button">Next player</button>
+        <button id="fvFail" type="button">Fail them</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" data-panel="number" hidden>
+    <h2>Secret number</h2>
+    <div id="nmPass">
+      <p class="center" id="nmCount"></p>
+      <button id="nmEnter" class="big" type="button">Enter my number</button>
+      <p class="hint">The phone has picked a secret number from 1 to 1000. Each player secretly enters a number. Lights if yours is higher than the last player's, or lower than the secret number.</p>
+      <div class="row"><button id="nmNew" type="button">New game</button></div>
+    </div>
+    <div id="nmEntry" hidden>
+      <label for="nmInput">Your number (1 to 1000), hidden from everyone</label>
+      <input id="nmInput" class="secret-input" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4">
+      <p class="hint" id="nmError"></p>
+      <div class="row">
+        <button class="primary" id="nmDone" type="button">Done</button>
+        <button id="nmCancel" type="button">Cancel</button>
+      </div>
+    </div>
+    <div id="nmOut" hidden>
+      <div class="big-msg bad">LIGHTS!</div>
+      <p class="center" id="nmWhy"></p>
+      <p class="center">The secret number was<br><span id="nmSecret"></span></p>
+      <p class="hint center">Every number, in order:</p>
+      <ul id="nmList"></ul>
+      <p class="hint center" id="nmLight"></p>
+      <button id="nmNew2" class="big" type="button">New game</button>
+    </div>
+  </section>
+
+  <section class="card" data-panel="timer" hidden>
+    <h2>Random timer</h2>
+    <div id="tmSetup">
+      <label for="tmMin" class="slider-label">Lights no sooner than <b id="tmMinVal">–</b></label>
+      <input id="tmMin" type="range" min="0" step="1">
+      <label for="tmMax" class="slider-label">and no later than <b id="tmMaxVal">–</b></label>
+      <input id="tmMax" type="range" min="0" step="1">
+      <button id="tmStart" class="big" type="button">Start</button>
+      <p class="hint">A clock counts up. The light fires at a secret moment in that range. Nobody knows when.</p>
+    </div>
+    <div id="tmRun" hidden>
+      <div class="clock" id="tmClock">0:00</div>
+      <div class="big-msg bad" id="tmResult"></div>
+      <p class="hint center" id="tmHint"></p>
+      <div class="row">
+        <button id="tmPause" type="button">Pause</button>
+        <button class="primary" id="tmAgain" type="button" hidden>Again</button>
+        <button id="tmStop" type="button">Stop</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" data-panel="roulette" hidden>
+    <h2>Roulette</h2>
+    <ul id="rlScores" hidden></ul>
+    <div id="rlSetup">
+      <label for="rlP1">Player 1</label>
+      <input id="rlP1" placeholder="Player 1" autocomplete="off">
+      <label for="rlP2">Player 2</label>
+      <input id="rlP2" placeholder="Player 2" autocomplete="off">
+      <label for="rlAngle" class="slider-label">Tilt to fire <b id="rlAngleVal">–</b></label>
+      <input id="rlAngle" type="range" min="20" max="90" step="5" value="45">
+      <button id="rlStart" class="big" type="button">Start</button>
+      <p class="hint">Hold the puffer level when you tap Start. Each player starts with 2 points. Spend points to load bullets (up to 5 of 6 slots), spin, pass. The other player tilts the puffer to fire: +1 per click, at least one shot, then stop to keep them. A bullet lights it up and loses that turn's points.</p>
+    </div>
+    <div id="rlLoad" hidden>
+      <div class="prompt" id="rlLoadWho"></div>
+      <p class="center" id="rlLoadInfo"></p>
+      <div class="stepper">
+        <button id="rlLess" type="button" aria-label="Fewer bullets">−</button>
+        <span id="rlToLoad">0</span>
+        <button id="rlMore" type="button" aria-label="More bullets">+</button>
+      </div>
+      <p class="hint center">bullets to load (1 point each)</p>
+      <button id="rlSpin" class="big" type="button">Spin and pass</button>
+    </div>
+    <div id="rlFire" hidden>
+      <div class="prompt" id="rlFireWho"></div>
+      <div class="rl-shot" id="rlShot"></div>
+      <p class="center"><b id="rlTurn"></b></p>
+      <p class="hint center" id="rlHow"></p>
+      <button id="rlFireBtn" class="big" type="button">Fire</button>
+      <div class="row"><button class="primary" id="rlStop" type="button" hidden>Stop</button></div>
+    </div>
+    <div id="rlBang" hidden>
+      <div class="big-msg bad">BANG!</div>
+      <p class="center" id="rlBangWhy"></p>
+      <p class="hint center" id="rlLight"></p>
+      <button id="rlNext" class="big" type="button">Next</button>
+    </div>
+    <div class="row" id="rlEndRow" hidden><button id="rlEnd" type="button">End game</button></div>
+  </section>
+
   <section class="card">
     <h2>Special light</h2>
     <label for="pulseLen" class="slider-label">Pulse length <b id="pulseLenVal">–</b></label>
@@ -258,9 +397,15 @@
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.18.1/dist/mqtt.min.js"></script>
 <script src="app.js"></script>
 <!-- Games: one file each, loaded after app.js. Add new ones here. -->
+<script src="games/fx.js"></script>
+<script src="games/speech.js"></script>
 <script src="games/manual.js"></script>
 <script src="games/categories.js"></script>
 <script src="games/puffer-match.js"></script>
 <script src="games/puffer.js"></script>
+<script src="games/five.js"></script>
+<script src="games/number.js"></script>
+<script src="games/timer.js"></script>
+<script src="games/roulette.js"></script>
 </body>
 </html>

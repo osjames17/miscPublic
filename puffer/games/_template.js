@@ -22,6 +22,14 @@
 //   api.device         {mode, pulseMs, tiltDeg, armed} from the device
 //   api.tilt           latest {x, y, z, tilt} or null if no fresh reading
 //   api.setMode(mode)  'idle' | 'trigger' | 'tilt'
+//   api.level()        the device's current position becomes level (0 deg)
+//
+// With no device, api.fire() flashes the screen instead and resolves
+// {ok: true, simulated: true}; api.tilt is null.
+//
+// Shared helpers (load before your game in index.html):
+//   games/fx.js      PufferFX: sounds, buzz, keep the screen on
+//   games/speech.js  PufferSpeech: continuous speech recognition
 //
 // Secret API keys must not go in these files (the page is public). Call your own
 // small server-side function for anything that needs a key.
