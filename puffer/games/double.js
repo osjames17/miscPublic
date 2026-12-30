@@ -4,7 +4,7 @@
 // settled at the start (with "draws to 17" on, it keeps drawing until 17 or
 // more, standing on soft 17), so it doesn't depend on the players. Each player
 // in turn gets two cards and picks Double down (exactly one more card) or
-// Stand. Bust, or not beating the dealer (a tie doesn't beat it), fires the
+// Stand. Bust, or losing to the dealer (a tie goes to the player), fires the
 // light, without showing the dealer's cards. "Reveal cards" ends the round and
 // shows everything. A fresh deck every round.
 
@@ -88,8 +88,9 @@
     if (p.bust) return { safe: false, why: `Bust with ${p.total}.` };
     if (d.bust) return { safe: true, why: 'You beat the dealer.' };
     if (p.natural && !d.natural) return { safe: true, why: 'Blackjack beats the dealer.' };
-    if (d.natural && !p.natural) return { safe: false, why: "You didn't beat the dealer." };
+    if (d.natural && !p.natural) return { safe: false, why: 'The dealer has blackjack.' };
     if (p.total > d.total) return { safe: true, why: 'You beat the dealer.' };
+    if (p.total === d.total) return { safe: true, why: 'You tied the dealer: a tie goes to you.' };
     return { safe: false, why: "You didn't beat the dealer." };
   }
 

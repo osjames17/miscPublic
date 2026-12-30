@@ -9,8 +9,11 @@
 //   Round 2, everyone still in: All in or Fold.
 // "Best hand" = best among players still in (ties count as best for all of them).
 // Fold the best hand: light, out. Fold anything else: safely out.
-// All in without the best hand: light, out. All in with it: wins, round over.
-// The round also ends if everyone is out.
+// All in without the best hand: light, out. All in with it: a winner.
+// Round 1 results show straight away. Round 2 choices stay secret until
+// everyone still in has chosen (otherwise a light, or no light, would tell
+// the next player who has the best hand); then the light flashes if anyone
+// got it wrong, and everyone who went all in with the best hand wins.
 
 (() => {
   const FX = window.PufferFX;
@@ -23,7 +26,9 @@
   let deck = [];
   let discards = [];
   let hands = [];
-  let status = [];         // per player: 'in' | 'folded' | 'out' (folded with the lights)
+  let status = [];         // per player: 'in' | 'allin' (with the best hand) | 'folded' (safe) | 'out' (lights)
+  let why = [];            // per player: why they got the lights
+  let chosen = new Set();  // round 2: who has chosen (shown only as "chosen" until the end)
   let starter = -1;
   let dealIdx = 0;
   let selected = new Set();
@@ -69,6 +74,8 @@
     discards = [];
     hands = Array.from({ length: n }, () => [draw(), draw(), draw(), draw(), draw()]);
     status = Array(n).fill('in');
+    why = Array(n).fill('');
+    chosen = new Set();
     starter = first ? crypto.getRandomValues(new Uint32Array(1))[0] % n : (starter + 1) % n;
     dealIdx = 0;
     passScreen();
@@ -129,7 +136,7 @@
   // ---------- betting ----------
 
   function bestSet() {
-    const live = status.map((s, i) => (s === 'in' ? i : -1)).filter((i) => i >= 0);
+    const live = status.map((s, i) => (s === 'in' || s === 'allin' ? i : -1)).filter((i) => i >= 0);
     if (!live.length) return new Set();
     const scores = live.map((i) => ({ i, s: C.poker(hands[i]).score }));
     const top = scores.reduce((a, b) => (C.cmp(b.s, a.s) > 0 ? b : a)).s;
@@ -160,8 +167,9 @@
     $('pkStatus').innerHTML = '';
     status.forEach((s, i) => {
       const li = document.createElement('li');
-      li.textContent = `${name(i)}: ${s === 'in' ? 'in' : s === 'folded' ? 'folded' : 'out'}`;
-      li.className = s;
+      const shown = chosen.has(i) ? 'chosen' : s;
+      li.textContent = `${name(i)}: ${shown}`;
+      li.className = shown;
       $('pkStatus').append(li);
     });
   }
@@ -199,17 +207,20 @@
     if (phase !== 'bet') return;
     const i = order[turn];
     const best = bestSet().has(i);
-    if (!goIn) {
+    if (stage === 2) {
+      // Settled now (so the best hand moves on if it folds), told nobody until the end.
+      if (goIn) status[i] = best ? 'allin' : 'out';
+      else status[i] = best ? 'out' : 'folded';
+      if (status[i] === 'out') why[i] = goIn ? 'all in without the best hand' : 'folded the best hand';
+      chosen.add(i);
+      say(`${name(i)} has chosen. Pass the phone.`);
+      FX.click();
+    } else if (!goIn) {
       status[i] = best ? 'out' : 'folded';
-      if (best) lights(`${name(i)} folded the best hand!`); else { say(`${name(i)} folded.`); FX.click(); }
-    } else if (stage === 1) {
+      if (best) { why[i] = 'folded the best hand'; lights(`${name(i)} folded the best hand!`); } else { say(`${name(i)} folded.`); FX.click(); }
+    } else {
       say(`${name(i)} stays in.`);
       FX.click();
-    } else if (best) {
-      return endRound(`${name(i)} went all in with the best hand and wins!`, i);
-    } else {
-      status[i] = 'out';
-      lights(`${name(i)} went all in without the best hand!`);
     }
     advance();
   }
@@ -222,14 +233,21 @@
       turn = 0;
     }
     while (turn < order.length && status[order[turn]] !== 'in') turn++;
-    if (turn >= order.length || !status.includes('in')) return endRound('Everyone is out.', -1);
+    if (turn >= order.length) return endRound();
     betScreen();
   }
 
-  function endRound(msg, winner) {
+  async function endRound() {
     phase = 'end';
-    $('pkEndMsg').textContent = msg;
-    $('pkEndMsg').className = 'big-msg ' + (winner >= 0 ? 'good' : '');
+    const winners = status.map((s, i) => (s === 'allin' ? i : -1)).filter((i) => i >= 0);
+    const list = (ids) => ids.map(name).join(ids.length > 2 ? ', ' : ' and ').replace(/, ([^,]*)$/, ' and $1');
+    $('pkEndMsg').textContent = winners.length
+      ? `${list(winners)} went all in with the best hand and ${winners.length > 1 ? 'win' : 'wins'}!`
+      : 'Nobody won this round.';
+    $('pkEndMsg').className = 'big-msg ' + (winners.length ? 'good' : '');
+    const wrong = [...chosen].filter((i) => status[i] === 'out');
+    $('pkEndLights').textContent = wrong.length ? 'Lights: ' + wrong.map((i) => `${name(i)} (${why[i]})`).join(', ') + '.' : '';
+    chosen = new Set();
     // Show every hand, best first.
     const all = hands.map((h, i) => ({ i, h, p: C.poker(h) })).sort((a, b) => C.cmp(b.p.score, a.p.score));
     $('pkHands').innerHTML = '';
@@ -239,12 +257,18 @@
       row.className = 'cards';
       x.h.forEach((c) => row.append(C.el(c)));
       const label = document.createElement('div');
-      label.textContent = `${name(x.i)}: ${x.p.name}${x.i === winner ? ' (winner)' : ''}, ${status[x.i] === 'in' ? 'in' : status[x.i]}`;
+      const s = status[x.i];
+      label.textContent = `${name(x.i)}: ${x.p.name}, ${s === 'allin' ? 'all in, winner' : s === 'out' ? 'lights: ' + why[x.i] : s}`;
       li.append(label, row);
       $('pkHands').append(li);
     }
     $('pkNextStarter').textContent = `Next round starts with ${name((starter + 1) % n)}.`;
     show('pkEnd');
+    if (!wrong.length) { if (winners.length) FX.good(); return; }
+    FX.bang();
+    const e = await api.fire();
+    if (e.simulated) $('pkEndLights').textContent += ' (No device: the screen flashed.)';
+    else if (!e.ok) $('pkEndLights').textContent += ` (The light didn't fire: ${e.reason}.)`;
   }
 
   function stopGame() {
