@@ -6,8 +6,9 @@
 // Fire: the firer tilts the puffer past the fire angle to pull the trigger
 // (or taps Fire when there's no device). Each empty click earns 1 point for
 // this turn. They must fire at least once, then can stop and keep the turn's
-// points. A bullet fires the light and they lose this turn's points. Either
-// way, the firer then loads for the other player.
+// points; at most 6 pulls a turn (once round the chamber). A bullet fires the
+// light and they lose this turn's points. Either way, the firer then loads for
+// the other player. Points are hidden; "Show points" shows them for a moment.
 
 (() => {
   const FX = window.PufferFX;
@@ -15,6 +16,7 @@
   const SLOTS = 6, MAX_BULLETS = 5, START_POINTS = 2;
   const REARM_BELOW = 0.5;   // tilt must drop under half the fire angle before the next shot
   const SHOT_PAUSE_MS = 1200;
+  const SHOW_POINTS_MS = 3000;
 
   let api = null;
   let players = [];
@@ -28,6 +30,7 @@
   let busyUntil = 0;
   let phase = 'setup';       // setup | load | fire | bang
   let poller = null;
+  let pointsTimer = null;
 
   const firer = () => 1 - loader;
   const maxLoad = () => Math.min(players[loader].points, MAX_BULLETS - bullets());
@@ -47,7 +50,22 @@
 
   function show(which) {
     for (const id of ['rlSetup', 'rlLoad', 'rlFire', 'rlBang']) $(id).hidden = id !== which;
-    $('rlScores').hidden = $('rlEndRow').hidden = which === 'rlSetup';
+    $('rlEndRow').hidden = $('rlPointsRow').hidden = which === 'rlSetup';
+    hidePoints();
+  }
+
+  // Points stay hidden; a tap shows them for a few seconds (tap again to hide).
+  function togglePoints() {
+    if (!$('rlScores').hidden) return hidePoints();
+    scores();
+    $('rlScores').hidden = false;
+    $('rlPoints').textContent = 'Hide points';
+    pointsTimer = setTimeout(hidePoints, SHOW_POINTS_MS);
+  }
+  function hidePoints() {
+    clearTimeout(pointsTimer);
+    $('rlScores').hidden = true;
+    $('rlPoints').textContent = 'Show points';
   }
 
   function scores() {
@@ -131,10 +149,11 @@
     $('rlTurn').textContent = `This turn: +${turnPoints}`;
     $('rlStop').hidden = shots === 0;
     $('rlStop').textContent = `Stop and keep +${turnPoints}`;
+    $('rlFireBtn').disabled = shots >= SLOTS;
   }
 
   async function shoot() {
-    if (phase !== 'fire' || Date.now() < busyUntil) return;
+    if (phase !== 'fire' || shots >= SLOTS || Date.now() < busyUntil) return;
     busyUntil = Date.now() + SHOT_PAUSE_MS;
     shots++;
     const hit = chamber[pos];
@@ -182,6 +201,7 @@
     if (phase !== 'fire') return;
     const t = api && api.tilt;
     $('rlFireBtn').hidden = Boolean(t);
+    if (shots >= SLOTS) { $('rlHow').textContent = 'All 6 pulled: tap Stop.'; return; }
     $('rlHow').textContent = t
       ? `Tilt the puffer past ${angle()}° to fire. (Now ${Math.round(t.tilt)}°)`
       : 'No tilt readings from the puffer: tap Fire.';
@@ -215,6 +235,7 @@
   $('rlStop').addEventListener('click', stopTurn);
   $('rlNext').addEventListener('click', afterBang);
   $('rlEnd').addEventListener('click', endGame);
+  $('rlPoints').addEventListener('click', togglePoints);
 
   registerGame({
     id: 'roulette',
