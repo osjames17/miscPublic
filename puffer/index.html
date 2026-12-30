@@ -136,6 +136,23 @@
     .stepper span { font-size: 44px; font-weight: 800; min-width: 50px; text-align: center; }
     .rl-shot { font-size: 30px; font-weight: 800; text-align: center; min-height: 1.3em; margin: 8px 0; }
     .rl-shot.safe { color: var(--on); }
+    .cards { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 8px 0; }
+    .pc { display: inline-flex; align-items: center; justify-content: center; width: 54px; height: 76px;
+            border-radius: 8px; background: #f4f1ea; color: #111; font-size: 22px; font-weight: 800;
+            box-shadow: 0 2px 6px rgba(0,0,0,.4); user-select: none; transition: transform .1s; }
+    .pc.red { color: #c8102e; }
+    .pc.back { background: repeating-linear-gradient(45deg, #7a2b16, #7a2b16 6px, #a83c1f 6px, #a83c1f 12px); border: 3px solid #f4f1ea; }
+    .pc.selected { transform: translateY(-10px); outline: 3px solid var(--accent); }
+    #pkCards .pc { cursor: pointer; }
+    .total { text-align: center; font-size: 22px; font-weight: 800; margin: 4px 0; }
+    #ddList, #pkHands, #pkStatus { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; }
+    #ddList li.good, #pkStatus li.in { color: var(--on); }
+    #ddList li.bad, #pkStatus li.out { color: var(--off); }
+    #pkStatus li.folded { color: var(--muted); }
+    #pkStatus { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; }
+    #pkHands li { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+    #pkHands .pc { width: 40px; height: 56px; font-size: 17px; }
+    .bad { color: var(--off); }
     #log { list-style: none; margin: 0; padding: 0; font: 13px/1.5 ui-monospace, Consolas, monospace;
            color: var(--muted); max-height: 180px; overflow-y: auto; }
     #log li span { color: var(--line); margin-right: 6px; }
@@ -353,6 +370,90 @@
     <div class="row" id="rlEndRow" hidden><button id="rlEnd" type="button">End game</button></div>
   </section>
 
+  <section class="card" data-panel="double" hidden>
+    <h2>Double down</h2>
+    <div id="ddDealer" hidden>
+      <p class="hint center" id="ddDealerNote">Dealer</p>
+      <div class="cards" id="ddDealerCards"></div>
+    </div>
+    <div id="ddSetup">
+      <label class="check"><input type="checkbox" id="ddTo17" checked> Dealer draws to 17 (like a casino)</label>
+      <button id="ddDeal" class="big" type="button">Deal</button>
+      <p class="hint">Blackjack against a hidden dealer. Each player gets two cards and picks Double down (one more card) or Stand. Bust or don't beat the dealer: lights. The dealer's cards stay hidden until Reveal.</p>
+    </div>
+    <div id="ddWait" hidden>
+      <div class="prompt" id="ddWho"></div>
+      <button id="ddDealMe" class="big" type="button">Deal me in</button>
+      <div class="row"><button id="ddReveal" type="button">Reveal cards (end round)</button></div>
+    </div>
+    <div id="ddHand" hidden>
+      <div class="prompt" id="ddHandWho"></div>
+      <div class="cards" id="ddCards"></div>
+      <div class="total" id="ddTotal"></div>
+      <div class="row" id="ddChoice">
+        <button class="primary" id="ddDouble" type="button">Double down</button>
+        <button id="ddStand" type="button">Stand</button>
+      </div>
+      <div id="ddAfter" hidden>
+        <div class="big-msg" id="ddResult"></div>
+        <p class="center" id="ddLight"></p>
+        <div class="row">
+          <button class="primary" id="ddNext" type="button">Next player</button>
+          <button id="ddReveal2" type="button">Reveal cards</button>
+        </div>
+      </div>
+    </div>
+    <div id="ddEnd" hidden>
+      <ul id="ddList"></ul>
+      <button id="ddNew" class="big" type="button">New round</button>
+    </div>
+  </section>
+
+  <section class="card" data-panel="poker" hidden>
+    <h2>Poker hotseat</h2>
+    <div id="pkSetup">
+      <p class="center">How many players?</p>
+      <div class="stepper">
+        <button id="pkLess" type="button" aria-label="Fewer players">−</button>
+        <span id="pkCount">3</span>
+        <button id="pkMore" type="button" aria-label="More players">+</button>
+      </div>
+      <button id="pkStart" class="big" type="button">Start</button>
+      <p class="hint">Five-card draw. Everyone privately sees their cards and swaps up to 5. Then: stay in or fold, then all in or fold. Fold the best hand, or go all in without it: lights. Go all in with the best hand: you win.</p>
+    </div>
+    <div id="pkPass" hidden>
+      <div class="prompt" id="pkPassWho"></div>
+      <p class="hint center" id="pkPassNote"></p>
+      <button id="pkShow" class="big" type="button">Show my cards</button>
+    </div>
+    <div id="pkDeal" hidden>
+      <div class="prompt" id="pkDealWho"></div>
+      <div class="cards" id="pkCards"></div>
+      <div class="total" id="pkHandName"></div>
+      <p class="hint center" id="pkDealHint"></p>
+      <button id="pkTrade" class="big" type="button">Keep all 5</button>
+      <button id="pkHide" class="big" type="button" hidden>Hide and pass</button>
+    </div>
+    <div id="pkBet" hidden>
+      <ul id="pkStatus"></ul>
+      <p id="pkMsg" class="center"></p>
+      <div class="prompt" id="pkTurn"></div>
+      <div class="cards" id="pkPeekCards" hidden></div>
+      <div class="row">
+        <button class="primary" id="pkGo" type="button">Stay in</button>
+        <button id="pkFold" type="button">Fold</button>
+      </div>
+      <div class="row"><button id="pkPeek" type="button">Peek at my cards</button></div>
+    </div>
+    <div id="pkEnd" hidden>
+      <div class="big-msg" id="pkEndMsg"></div>
+      <ul id="pkHands"></ul>
+      <p class="hint center" id="pkNextStarter"></p>
+      <button id="pkNext" class="big" type="button">Next round</button>
+      <div class="row"><button id="pkQuit" type="button">Change players</button></div>
+    </div>
+  </section>
+
   <section class="card">
     <h2>Special light</h2>
     <label for="pulseLen" class="slider-label">Pulse length <b id="pulseLenVal">–</b></label>
@@ -407,5 +508,8 @@
 <script src="games/number.js"></script>
 <script src="games/timer.js"></script>
 <script src="games/roulette.js"></script>
+<script src="games/cards.js"></script>
+<script src="games/double.js"></script>
+<script src="games/poker.js"></script>
 </body>
 </html>
